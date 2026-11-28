@@ -28,12 +28,11 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from ui import ft
-
 # flet 1.1.2 不会随 ``import flet`` 自动挂载这些子模块，需显式导入后
 # 才能以 ``ft.components.component`` / ``ft.controls.base_page`` 访问。
-import flet.components.component  # noqa: F401
+import flet.components.component
 import flet.controls.base_page  # noqa: F401
+from ui import ft
 
 from cstos.view.design import Palette
 
@@ -129,7 +128,7 @@ def render(container, fn, *args: Any, **kwargs: Any) -> object:
 def test_container_assembly(container) -> None:
     """容器装配后核心依赖齐备。"""
     assert container.theme.colors.accent
-    assert len(container.workspace_service.list_modules()) == 3
+    assert len(container.workspace_service.list_modules()) == 4
     assert container.shell.tabs == ()
 
 
@@ -141,6 +140,7 @@ def test_all_components_render(container) -> None:
     from cstos.view.detail_generic import GenericDetail
     from cstos.view.list_panel import ListPanel
     from cstos.view.nav_rail import NavRail
+    from cstos.view.project_management import ProjectManagementView
     from cstos.view.search_overlay import SearchOverlay
     from cstos.view.settings import SettingsView
     from cstos.view.shell import ShellLayout
@@ -173,6 +173,7 @@ def test_all_components_render(container) -> None:
             },
         ),
         ("NavRail", NavRail, (), {}),
+        ("ProjectManagementView", ProjectManagementView, (), {}),
         ("ListPanel", ListPanel, (), {}),
         ("WorkspaceLayout", WorkspaceLayout, (), {}),
         ("ChatDetail", ChatDetail, (), {}),

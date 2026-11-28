@@ -9,6 +9,7 @@ from __future__ import annotations
 from cstos.models.constants import (
     COLOR_PRESETS,
     LOGIN_ROUTE,
+    PROJECT_MANAGEMENT_ROUTE,
     REGISTER_ROUTE,
     ROOT_ROUTE,
     SETTINGS_ROUTE,
@@ -36,6 +37,7 @@ __all__ = [
     "DEFAULT_AVATAR_COLOR",
     "DEFAULT_MODULE_ID",
     "LOGIN_ROUTE",
+    "PROJECT_MANAGEMENT_ROUTE",
     "REGISTER_ROUTE",
     "ROOT_ROUTE",
     "SETTINGS_ROUTE",

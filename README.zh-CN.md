@@ -1,12 +1,13 @@
 # CSTOS
 
-企业协作桌面应用，基于本地 UI 库 **cs-ui**（封装 Flet 1.x 的声明式组件库）构建，提供聊天、通讯录、邮箱等功能模块。
+企业协作桌面应用，基于本地 UI 库 **cs-ui**（封装 Flet 1.x 的声明式组件库）构建，提供聊天、通讯录、邮箱和项目管理等功能模块。
 
 ## 功能特性
 
 - **聊天模块**：实时消息收发，支持气泡式聊天界面
 - **通讯录**：部门和联系人浏览
 - **邮箱**：邮件列表与详情查看
+- **项目管理**：通过 `FletApp` 在同进程内嵌 [cs-project-management](projects/cs-project-management) 主程序，按需启动
 - **主题自定义**：支持自定义主题色、侧栏色、背景色等
 - **无边框窗口**：自定义标题栏，支持拖动、最小化、最大化、关闭
 - **响应式布局**：列表面板宽度可自由拖拽调整
@@ -50,6 +51,7 @@ cstos/
 │       ├── _paths.py            # 资源路径唯一出口
 │       ├── bootstrap.py         # 启动入口，暴露 run()
 │       ├── container.py         # 组合根
+│       ├── embedded_apps.py     # 嵌入式子应用的会话服务（组合根专用）
 │       ├── models/                  # 第 1 层：数据结构，无逻辑、无 IO
 │       │   ├── entities.py  # Module / Item / Message / User（SQLModel）
 │       │   ├── enums.py  # ModuleId、MessageRole
@@ -92,6 +94,7 @@ cstos/
 │           ├── title_bar.py  # 自有标题栏（无边框窗口）
 │           ├── tab_bar.py  # 标签条
 │           ├── nav_rail.py  # 侧边导航栏
+│           ├── project_management.py  # FletApp 嵌入式项目管理页
 │           ├── workspace.py  # 列表 + 详情双栏布局
 │           ├── list_panel.py  # 列表、搜索、右键菜单、拖动调宽
 │           ├── detail_chat.py  # 消息气泡 + 输入栏
@@ -247,6 +250,9 @@ python tests/manual/theme_check.py   # 驱动一次真实换肤并验证全局�
 1. 在 `src/cstos/infra/seed.py` 中添加 `Module` 记录
 2. 在 `src/cstos/view/app.py` 中登记路由，并在 `src/cstos/viewmodel/` 中添加对应视图模型
 3. 在 `src/cstos/container.py` 中完成装配
+
+嵌入式子应用（如项目管理）多一步：在 `src/cstos/embedded_apps.py` 提供会话启动器，
+再由 `view/<module>.py` 用 `ui.FletApp` 承载；具体传输细节不进入视图层。
 
 ### 自定义主题
 

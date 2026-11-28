@@ -45,6 +45,13 @@ def _modules() -> list[Module]:
             icon_filled="MAIL",
             sort_order=2,
         ),
+        Module(
+            id=ModuleId.PROJECT_MANAGEMENT,
+            label="项目管理",
+            icon="FOLDER_OUTLINED",
+            icon_filled="FOLDER",
+            sort_order=3,
+        ),
     ]
 
 
@@ -203,6 +210,20 @@ def seed_catalog(session: Session) -> None:
     )
 
 
+def ensure_modules(database: SqliteDatabase) -> None:
+    """补齐缺失的内置模块（幂等）。
+
+    种子数据只在空库执行；新增模块时既有数据库不会自动出现图标。
+    这里按 ID 补齐，且**只插入缺失项**，不覆盖用户已有的排序或名称。
+    """
+    with database.session() as session:
+        for module in _modules():
+            if session.exec(select(Module).where(Module.id == module.id)).first():
+                continue
+            session.add(module)
+        session.commit()
+
+
 def ensure_default_user(database: SqliteDatabase, hasher: PasswordHasher) -> None:
     """确保默认账号存在（用户表非空时不做任何事）。
 
@@ -231,4 +252,5 @@ def initialize_database(database: SqliteDatabase, hasher: PasswordHasher) -> Non
         hasher: 密码哈希器。
     """
     database.initialize(seed_catalog)
+    ensure_modules(database)
     ensure_default_user(database, hasher)

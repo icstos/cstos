@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from cstos.models import LOGIN_ROUTE, ROOT_ROUTE, SETTINGS_ROUTE, ModuleId, WorkspaceRoute
+from cstos.models import (
+    LOGIN_ROUTE,
+    PROJECT_MANAGEMENT_ROUTE,
+    ROOT_ROUTE,
+    SETTINGS_ROUTE,
+    ModuleId,
+    WorkspaceRoute,
+)
 from cstos.service import AuthService, WorkspaceService
 from cstos.viewmodel.base import RouteTarget, ViewModel
 
@@ -130,6 +137,15 @@ class ShellViewModel(ViewModel):
 
         if workspace_route.module_id == SETTINGS_ROUTE.strip("/"):
             return SETTINGS_ROUTE, "设置", workspace_route.module_id, ""
+
+        if workspace_route.module_id == PROJECT_MANAGEMENT_ROUTE.strip("/"):
+            module_id = ModuleId.PROJECT_MANAGEMENT
+            return (
+                PROJECT_MANAGEMENT_ROUTE,
+                self._workspace.module_label(module_id) or "项目管理",
+                module_id,
+                "",
+            )
 
         if not workspace_route.has_item:
             return None

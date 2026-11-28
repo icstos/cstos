@@ -22,7 +22,7 @@ _SRC = _ROOT / "src"
 if str(_SRC) not in sys.path and (_SRC / "cstos").exists():
     sys.path.insert(0, str(_SRC))
 
-from cstos.bootstrap import configure_page, run  # noqa: E402
+from cstos.bootstrap import configure_page, run  # noqa: F401
 
 # 兼容历史调用方：原 ``main:main`` 控制台入口与 ``configure_page`` 旧位置。
 main = run

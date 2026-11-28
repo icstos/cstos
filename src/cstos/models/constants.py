@@ -18,6 +18,9 @@ COLOR_PRESETS: tuple[str, ...] = (
 SETTINGS_ROUTE = "/settings"
 """设置页路由。"""
 
+PROJECT_MANAGEMENT_ROUTE = "/project-management"
+"""项目管理模块路由，承载嵌入式子应用。"""
+
 LOGIN_ROUTE = "/login"
 REGISTER_ROUTE = "/register"
 ROOT_ROUTE = "/"

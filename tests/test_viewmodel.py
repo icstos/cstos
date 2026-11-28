@@ -7,8 +7,16 @@
 from __future__ import annotations
 
 import pytest
+from sqlmodel import SQLModel, select
 
-from cstos.infra.seed import DEFAULT_PASSWORD, DEFAULT_USERNAME
+from cstos.infra.database import SqliteDatabase
+from cstos.infra.seed import (
+    DEFAULT_PASSWORD,
+    DEFAULT_USERNAME,
+    ensure_modules,
+    seed_catalog,
+)
+from cstos.models import Module, ModuleId
 from cstos.viewmodel import (
     ChatDetailViewModel,
     ListPanelViewModel,
@@ -18,6 +26,29 @@ from cstos.viewmodel import (
     ShellViewModel,
     ThemeState,
 )
+
+# ── 模块 ────────────────────────────────────────────────────
+
+
+def test_legacy_database_gains_project_module(tmp_path) -> None:
+    """既有数据库只补齐新模块，重复执行不会产生重复记录。"""
+    database = SqliteDatabase(f"sqlite:///{tmp_path / 'legacy.db'}")
+    SQLModel.metadata.create_all(database.engine)
+    with database.session() as session:
+        seed_catalog(session)
+        session.commit()
+        legacy = session.get(Module, ModuleId.PROJECT_MANAGEMENT)
+        assert legacy is not None
+        session.delete(legacy)
+        session.commit()
+
+    ensure_modules(database)
+    ensure_modules(database)
+
+    with database.session() as session:
+        ids = [module.id for module in session.exec(select(Module))]
+    assert ids.count(ModuleId.PROJECT_MANAGEMENT) == 1
+
 
 # ── 认证 ────────────────────────────────────────────────────
 
@@ -208,6 +239,17 @@ class TestShellAndSearch:
 
         shell.sync_location("/settings")
         assert [tab.title for tab in shell.tabs] == ["设置"]
+
+    def test_project_management_route_creates_tab(self, container) -> None:
+        """项目管理没有列表条目，但作为嵌入式模块应有独立标签。"""
+        shell: ShellViewModel = container.shell
+        login = LoginViewModel(container.auth_service, container.workspace_service)
+        login.set_username(DEFAULT_USERNAME)
+        login.set_password(DEFAULT_PASSWORD)
+        login.submit()
+
+        shell.sync_location("/project-management")
+        assert [tab.title for tab in shell.tabs] == ["项目管理"]
 
     def test_close_active_tab_navigates_to_neighbour(self, container) -> None:
         shell: ShellViewModel = container.shell

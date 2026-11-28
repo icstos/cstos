@@ -14,12 +14,13 @@ class ModuleId(StrEnum):
     """内置功能模块标识。
 
     取值与数据库 ``module.id`` 一致；模块列表本身仍由数据驱动，
-    此处仅固定三个内置模块，供种子数据与默认路由使用。
+    此处固定内置模块，供种子数据与默认路由使用。
     """
 
     CHAT = "chat"
     CONTACTS = "contacts"
     EMAIL = "email"
+    PROJECT_MANAGEMENT = "project-management"
 
 
 class MessageRole(StrEnum):

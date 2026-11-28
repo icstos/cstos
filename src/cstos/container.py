@@ -9,9 +9,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from cstos.embedded_apps import ProjectManagementServer, free_local_port
 from cstos.infra import (
     JsonSessionStore,
     Pbkdf2PasswordHasher,
@@ -60,6 +62,10 @@ class AppContainer:
     change_password: ChangePasswordViewModel
     settings: SettingsViewModel
 
+    # 嵌入式子应用：视图只使用 URL 与启动器，不接触传输实现。
+    project_management_url: str
+    launch_project_management: Callable[[], Awaitable[None]]
+
 
 def build_container(
     config_path: Path | None = None,
@@ -91,6 +97,9 @@ def build_container(
     # ── 视图模型 ────────────────────────────────────────────
     theme = ThemeState(settings_service)
 
+    # ── 嵌入式子应用 ────────────────────────────────────────
+    project_server = ProjectManagementServer(free_local_port())
+
     return AppContainer(
         settings_service=settings_service,
         workspace_service=workspace_service,
@@ -106,4 +115,6 @@ def build_container(
         register=RegisterViewModel(auth_service, workspace_service),
         change_password=ChangePasswordViewModel(auth_service),
         settings=SettingsViewModel(settings_service, theme, auth_service),
+        project_management_url=project_server.url,
+        launch_project_management=project_server.start,
     )
