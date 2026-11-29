@@ -1,9 +1,8 @@
-"""嵌入式子应用服务：在同进程内为集成的独立程序提供 Flet 会话。
+"""嵌入式子应用服务：为确实需要独立会话的子程序提供 Flet socket server。
 
-``ui.FletApp`` 通过 ``tcp://`` 连接一个 Flet socket server。这里把
-``projects/cs-project-management`` 与 ``projects/cs-todo`` 的主程序作为
-**宿主进程内的另一个会话**跑起来：不另开窗口、不另起 Python 进程，
-因此用户点一次图标即可使用。
+``ui.FletApp`` 通过 ``tcp://`` 连接一个 Flet socket server。项目管理需要自己的
+页面会话（含独立快捷键与对话框栈），因此仍在宿主进程内另起一个会话；待办事项
+已改为直接 import 到宿主组件树，走 :mod:`cstos.todo_integration`，不再占用端口。
 
 设计要点：
 
@@ -11,21 +10,18 @@
   冷启动上；
 * **单一实例**：``start`` 幂等，主题切换引起的组件重渲染不会重复建服务；
 * **端口交给组合根**：端口在装配期选定并随容器下发，视图只拿到 URL 字符串；
-* **通用服务 + 薄会话入口**：新增子程序只需补一个 ``_guest_main_*`` 与一个
-  两行的 Server 子类，传输机制保持单一事实源。
+* **通用服务 + 薄会话入口**：新增需要独立会话的子程序只需补一个
+  ``_guest_main_*`` 与一个两行的 Server 子类，传输机制保持单一事实源。
 """
 
 from __future__ import annotations
 
 import logging
 import socket
-import sys
 from collections.abc import Callable
 from functools import partial
 
 import ui
-
-from cstos._paths import project_root
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +29,6 @@ _HOST = "127.0.0.1"
 """仅监听本机回环地址，避免把子应用暴露到局域网。"""
 
 _PROJECT_MANAGEMENT_NAME = "cstos-project-management"
-_TODO_NAME = "cstos-todo"
 
 _project_application = None
 """项目管理的装配结果；服务是进程级单例，会话状态由 ``create_view_model`` 隔离。"""
@@ -77,28 +72,6 @@ def _guest_main_project_management(page: ui.Page) -> None:
     application.prepare()
     _prepare_page(page, "项目管理")
     page.render(partial(App, vm=application.create_view_model()))
-
-
-def _ensure_todo_importable() -> None:
-    """让未做 editable 安装的 cs-todo 在宿主进程中可导入。
-
-    cs-todo 采用 src 布局且未注册到环境；按其自身 ``main.py`` 的做法把包目录
-    临时加入 ``sys.path``。已安装或打包环境里目录不存在时保持原样。
-    """
-    src = project_root() / "projects" / "cs-todo" / "src"
-    if (src / "cs_todo").is_dir() and str(src) not in sys.path:
-        sys.path.insert(0, str(src))
-
-
-def _guest_main_todo(page: ui.Page) -> None:
-    """待办事项会话入口：装配视图模型并渲染根组件。"""
-    _ensure_todo_importable()
-    from cs_todo.bootstrap import build_view_model
-    from cs_todo.view.app import App
-
-    # 每会话独立装配，任务数据落在 cs-todo 自己的数据库，不经过 cstos 的业务层。
-    _prepare_page(page, "待办事项")
-    page.render(partial(App, vm=build_view_model()))
 
 
 class EmbeddedAppServer:
@@ -165,17 +138,9 @@ class ProjectManagementServer(EmbeddedAppServer):
         )
 
 
-class TodoServer(EmbeddedAppServer):
-    """待办事项子程序：``cs-todo`` 的会话服务。"""
-
-    def __init__(self, port: int) -> None:
-        super().__init__(_TODO_NAME, port, _guest_main_todo)
-
-
 __all__ = [
     "EmbeddedAppServer",
     "ProjectManagementServer",
-    "TodoServer",
     "app_url",
     "free_local_port",
 ]

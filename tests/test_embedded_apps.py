@@ -2,21 +2,20 @@
 
 服务层只负责「会话名 / 地址 / 幂等启动」，子程序本身在冒烟测试里渲染；
 这里不启动真实 socket，避免在单元测试里占用端口或依赖 GUI 事件循环。
+
+待办事项已改为直接集成，见 :mod:`test_todo_integration`。
 """
 
 from __future__ import annotations
 
 import asyncio
 import importlib
-import importlib.util
 import socket
 
 import pytest
 
 from cstos.embedded_apps import (
     ProjectManagementServer,
-    TodoServer,
-    _ensure_todo_importable,
     app_url,
     free_local_port,
 )
@@ -35,21 +34,11 @@ def test_free_local_port_returns_bindable_port() -> None:
     assert probe.fileno() == -1
 
 
-def test_servers_have_distinct_names_and_urls() -> None:
-    """两个子程序使用不同会话名与端口，避免 Flet 会话串台。"""
-    project = ProjectManagementServer(free_local_port())
-    todo = TodoServer(free_local_port())
-    assert project.name == "cstos-project-management"
-    assert todo.name == "cstos-todo"
-    assert project.url != todo.url
-
-
-def test_todo_package_is_importable_in_host_process() -> None:
-    """cs-todo 未做 editable 安装时，装配期能按 src 布局补上导入路径。"""
-    _ensure_todo_importable()
-    spec = importlib.util.find_spec("cs_todo")
-    assert spec is not None
-    assert spec.submodule_search_locations
+def test_project_management_uses_dedicated_session() -> None:
+    """项目管理有独立会话名与可用的回环地址。"""
+    server = ProjectManagementServer(free_local_port())
+    assert server.name == "cstos-project-management"
+    assert server.url.startswith("tcp://127.0.0.1:")
 
 
 def test_start_is_idempotent(monkeypatch) -> None:
@@ -65,12 +54,12 @@ def test_start_is_idempotent(monkeypatch) -> None:
     monkeypatch.setattr(embedded_apps.ui, "run_async", fake_run_async)
 
     async def probe() -> None:
-        server = TodoServer(12345)
+        server = ProjectManagementServer(12345)
         await asyncio.gather(server.start(), server.start(), server.start())
 
     asyncio.run(probe())
     assert len(calls) == 1
-    assert calls[0][1]["name"] == "cstos-todo"
+    assert calls[0][1]["name"] == "cstos-project-management"
     assert calls[0][1]["port"] == 12345
 
 
@@ -86,19 +75,7 @@ class _FakePage:
         self.rendered.append(control)
 
 
-@pytest.mark.parametrize(
-    ("module_name", "guest_main"),
-    [
-        (
-            "cs_pm.view.app",
-            "_guest_main_project_management",
-        ),
-        ("cs_todo.view.app", "_guest_main_todo"),
-    ],
-)
-def test_guest_main_passes_only_supported_kwargs(
-    monkeypatch, module_name: str, guest_main: str
-) -> None:
+def test_guest_main_passes_only_supported_kwargs(monkeypatch) -> None:
     """回归：会话入口传入的关键字参数必须被子程序根组件接受。
 
     ``@ui.component`` 会延迟到渲染期才绑定参数，因此直接调用 ``App(...)``
@@ -106,7 +83,7 @@ def test_guest_main_passes_only_supported_kwargs(
     """
     from cstos import embedded_apps
 
-    module = importlib.import_module(module_name)
+    module = importlib.import_module("cs_pm.view.app")
     seen: dict[str, object] = {}
 
     def spy_app(**kwargs: object) -> object:
@@ -123,21 +100,19 @@ def test_guest_main_passes_only_supported_kwargs(
     monkeypatch.setattr(embedded_apps.ui, "apply_theme", lambda page, theme: None)
     monkeypatch.setattr(embedded_apps.ui, "theme_state", lambda: object())
     monkeypatch.setattr(embedded_apps, "_project_application", StubApplication())
-
-    import cs_todo.bootstrap as todo_bootstrap
-
-    monkeypatch.setattr(todo_bootstrap, "build_view_model", lambda: object())
     monkeypatch.setattr(module, "App", spy_app)
 
     page = _FakePage()
-    getattr(embedded_apps, guest_main)(page)
+    embedded_apps._guest_main_project_management(page)
     component = page.rendered[0]
     # 若会话入口多传了 App 不认识的参数，这行立即 TypeError。
     component.func(**component.keywords)  # type: ignore[attr-defined]
     assert set(seen) == {"vm"}
 
 
-def test_container_exposes_todo_launcher(container) -> None:
-    """组合根下发的待办事项 URL 与启动器可供视图直接使用。"""
-    assert container.todo_url.startswith("tcp://127.0.0.1:")
-    assert callable(container.launch_todo)
+@pytest.mark.parametrize("name", ["TodoServer", "_guest_main_todo", "_ensure_todo_importable"])
+def test_todo_socket_channel_is_removed(name: str) -> None:
+    """待办事项不再走 socket 通道，避免旧集成方式被误用。"""
+    from cstos import embedded_apps
+
+    assert not hasattr(embedded_apps, name)

@@ -12,8 +12,9 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from cstos.embedded_apps import ProjectManagementServer, TodoServer, free_local_port
+from cstos.embedded_apps import ProjectManagementServer, free_local_port
 from cstos.infra import (
     JsonSessionStore,
     Pbkdf2PasswordHasher,
@@ -24,6 +25,7 @@ from cstos.infra import (
     initialize_database,
 )
 from cstos.service import AuthService, SettingsService, WorkspaceService
+from cstos.todo_integration import build_todo_view_model
 from cstos.viewmodel import (
     ChangePasswordViewModel,
     ChatDetailViewModel,
@@ -37,6 +39,9 @@ from cstos.viewmodel import (
     ShellViewModel,
     ThemeState,
 )
+
+if TYPE_CHECKING:
+    from cs_todo.viewmodel.ports import TodoViewModel
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,11 +67,10 @@ class AppContainer:
     change_password: ChangePasswordViewModel
     settings: SettingsViewModel
 
-    # 嵌入式子应用：视图只使用 URL 与启动器，不接触传输实现。
+    # 项目管理走 socket 会话；待办事项已在进程内直接集成，只注入装配工厂。
     project_management_url: str
     launch_project_management: Callable[[], Awaitable[None]]
-    todo_url: str
-    launch_todo: Callable[[], Awaitable[None]]
+    build_todo_view_model: Callable[[], TodoViewModel]
 
 
 def build_container(
@@ -99,9 +103,9 @@ def build_container(
     # ── 视图模型 ────────────────────────────────────────────
     theme = ThemeState(settings_service)
 
-    # ── 嵌入式子应用 ────────────────────────────────────────
+    # ── 子应用 ──────────────────────────────────────────────
+    # 项目管理需要独立会话；待办直接渲染 cs-todo 组件，不占端口。
     project_server = ProjectManagementServer(free_local_port())
-    todo_server = TodoServer(free_local_port())
 
     return AppContainer(
         settings_service=settings_service,
@@ -120,6 +124,5 @@ def build_container(
         settings=SettingsViewModel(settings_service, theme, auth_service),
         project_management_url=project_server.url,
         launch_project_management=project_server.start,
-        todo_url=todo_server.url,
-        launch_todo=todo_server.start,
+        build_todo_view_model=build_todo_view_model,
     )

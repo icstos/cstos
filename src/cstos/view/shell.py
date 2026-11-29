@@ -40,8 +40,14 @@ def ShellLayout() -> ui.Control:
     ui.use_effect(enforce_login, dependencies=[location])
 
     def bind_shortcuts() -> Callable[[], None]:
-        """注册全局快捷键，返回卸载清理函数。"""
+        """注册全局快捷键，返回卸载清理函数。
+
+        与直接嵌入的子应用（待办事项）共用同一个页面回调：安装时保留已有处理器，
+        卸载时只在仍由自己持有时恢复。这样无论父子组件的 effect 谁先执行，
+        双方的快捷键都不会被对方抹掉。
+        """
         page = ui.context.page
+        previous = getattr(page, "on_keyboard_event", None)
 
         def on_keyboard(event: ui.KeyboardEvent) -> None:
             if event.ctrl and event.shift and event.key == _SEARCH_KEY:
@@ -49,10 +55,18 @@ def ShellLayout() -> ui.Control:
             elif event.key == "Escape":
                 search.close()
 
-        page.on_keyboard_event = on_keyboard
+        def chained(event: ui.KeyboardEvent) -> None:
+            try:
+                on_keyboard(event)
+            finally:
+                if previous is not None:
+                    previous(event)
+
+        page.on_keyboard_event = chained
 
         def cleanup() -> None:
-            page.on_keyboard_event = None
+            if getattr(page, "on_keyboard_event", None) is chained:
+                page.on_keyboard_event = previous
 
         return cleanup
 

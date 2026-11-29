@@ -8,7 +8,7 @@ Enterprise collaboration desktop application built on **cs-ui**, a local declara
 - **Contacts**: Department and contact browsing
 - **Email**: Email list and detail viewing
 - **Project Management**: Embeds the [cs-project-management](projects/cs-project-management) app in-process via `FletApp`, started lazily on first visit
-- **To-Do**: Embeds the [cs-todo](projects/cs-todo) app in-process via `FletApp`; tasks keep using their own database
+- **To-Do**: Imports the [cs-todo](projects/cs-todo) root component directly into the host tree, sharing host theme and shortcuts; tasks keep using their own database
 - **Theme Customization**: Customizable accent color, sidebar color, background, and more
 - **Frameless Window**: Custom title bar with drag, double-click maximize, minimize/maximize/close, and eight-direction edge resizing
 - **Responsive Layout**: List panel width can be freely adjusted by dragging
@@ -55,7 +55,8 @@ cstos/
 │       ├── _paths.py            # 资源路径唯一出口
 │       ├── bootstrap.py         # 启动入口，暴露 run()
 │       ├── container.py         # 组合根
-│       ├── embedded_apps.py     # 嵌入式子应用的会话服务（组合根专用）
+│       ├── embedded_apps.py     # 子应用会话服务（组合根专用）
+│       ├── todo_integration.py  # cs-todo direct integration: path + VM factory
 │       ├── models/                  # 第 1 层：数据结构，无逻辑、无 IO
 │       │   ├── entities.py  # Module / Item / Message / User（SQLModel）
 │       │   ├── enums.py  # ModuleId、MessageRole
@@ -98,7 +99,7 @@ cstos/
 │           ├── title_bar.py  # 自有标题栏（无边框窗口）
 │           ├── nav_rail.py  # 侧边导航栏
 │           ├── project_management.py  # FletApp 嵌入式项目管理页
-│           ├── todo.py  # FletApp 嵌入式待办事项页
+│           ├── todo.py  # To-do page rendering cs-todo root component
 │           ├── workspace.py  # 列表 + 详情双栏布局
 │           ├── list_panel.py  # 列表、搜索、右键菜单、拖动调宽
 │           ├── detail_chat.py  # 消息气泡 + 输入栏
@@ -265,11 +266,19 @@ layering violation fails the suite instead of silently rotting.
 2. Add the route in `src/cstos/view/app.py` and a view model in `src/cstos/viewmodel/`
 3. Register the view model in `src/cstos/container.py`
 
-Embedded child apps (such as project management and to-do) add one step: add a
-`_guest_main_*` session entry and a thin `EmbeddedAppServer` subclass in
-`src/cstos/embedded_apps.py`, then host it with `ui.FletApp` in `view/<module>.py`.
-Transport details never leak into the view layer. Existing databases pick up new
-module records automatically.
+Integrating an external app has two paths; choose by whether it needs a separate
+session:
+
+- **Separate session** (e.g. project management): add a `_guest_main_*` entry and a
+  thin `EmbeddedAppServer` subclass in `src/cstos/embedded_apps.py`, then host it
+  with `ui.FletApp` in `view/<module>.py`. Transport details never leak into the
+  view layer.
+- **Direct integration** (e.g. to-do): keep path bootstrapping and an assembly
+  factory in `src/cstos/<integration>.py`, inject the factory from the container,
+  and render the child root component directly in `view/<module>.py`. Page-level
+  callbacks such as keyboard handlers must be chained, never overwritten.
+
+Existing databases pick up new module records automatically.
 
 ### Customizing Theme
 

@@ -8,7 +8,7 @@
 - **通讯录**：部门和联系人浏览
 - **邮箱**：邮件列表与详情查看
 - **项目管理**：通过 `FletApp` 在同进程内嵌 [cs-project-management](projects/cs-project-management) 主程序，按需启动
-- **待办事项**：通过 `FletApp` 在同进程内嵌 [cs-todo](projects/cs-todo) 主程序，任务数据沿用其自身数据库
+- **待办事项**：直接导入 [cs-todo](projects/cs-todo) 的根组件到宿主组件树，共享宿主主题与快捷键，任务数据沿用其自身数据库
 - **主题自定义**：支持自定义主题色、侧栏色、背景色等
 - **无边框窗口**：自定义标题栏，支持拖动、双击最大化、最小化/最大化/关闭，以及界面边缘八向拖拽缩放
 - **响应式布局**：列表面板宽度可自由拖拽调整
@@ -52,7 +52,8 @@ cstos/
 │       ├── _paths.py            # 资源路径唯一出口
 │       ├── bootstrap.py         # 启动入口，暴露 run()
 │       ├── container.py         # 组合根
-│       ├── embedded_apps.py     # 嵌入式子应用的会话服务（组合根专用）
+│       ├── embedded_apps.py     # 需要独立会话的子应用服务（组合根专用）
+│       ├── todo_integration.py  # cs-todo 直接集成：路径引导 + 视图模型工厂
 │       ├── models/                  # 第 1 层：数据结构，无逻辑、无 IO
 │       │   ├── entities.py  # Module / Item / Message / User（SQLModel）
 │       │   ├── enums.py  # ModuleId、MessageRole
@@ -95,7 +96,7 @@ cstos/
 │           ├── title_bar.py  # 自有标题栏（无边框窗口）
 │           ├── nav_rail.py  # 侧边导航栏
 │           ├── project_management.py  # FletApp 嵌入式项目管理页
-│           ├── todo.py  # FletApp 嵌入式待办事项页
+│           ├── todo.py  # 直接渲染 cs-todo 根组件的待办事项页
 │           ├── workspace.py  # 列表 + 详情双栏布局
 │           ├── list_panel.py  # 列表、搜索、右键菜单、拖动调宽
 │           ├── detail_chat.py  # 消息气泡 + 输入栏
@@ -261,10 +262,16 @@ python tests/manual/theme_check.py   # 驱动一次真实换肤并验证全局�
 2. 在 `src/cstos/view/app.py` 中登记路由，并在 `src/cstos/viewmodel/` 中添加对应视图模型
 3. 在 `src/cstos/container.py` 中完成装配
 
-嵌入式子应用（如项目管理、待办事项）多一步：在 `src/cstos/embedded_apps.py` 补一个
-`_guest_main_*` 会话入口与对应的 `EmbeddedAppServer` 子类，再由 `view/<module>.py` 用
-`ui.FletApp` 承载；传输地址、端口与子程序依赖都不进入视图层。既有数据库会自动补齐
-新增模块记录，无需手工重建。
+集成外部程序有两条路，按是否需要独立会话选一条：
+
+- **需要独立会话**（如项目管理）：在 `src/cstos/embedded_apps.py` 补一个
+  `_guest_main_*` 会话入口与对应的 `EmbeddedAppServer` 子类，再由 `view/<module>.py`
+  用 `ui.FletApp` 承载；传输地址、端口与子程序依赖都不进入视图层。
+- **直接融入宿主**（如待办事项）：在 `src/cstos/<integration>.py` 收口路径引导与装配
+  工厂，由组合根下发工厂，`view/<module>.py` 直接渲染子程序根组件。页面级回调
+  （如键盘事件）要串成链，不能相互覆盖。
+
+既有数据库会自动补齐新增模块记录，无需手工重建。
 
 ### 自定义主题
 

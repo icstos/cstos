@@ -253,3 +253,14 @@ def test_window_resize_edges_cover_eight_directions(container) -> None:
         callable(handle.on_pan_start) and handle.mouse_cursor is not None
         for handle in stack.controls
     )
+
+
+def test_todo_guest_app_renders_in_host(container) -> None:
+    """直接集成的 cs-todo 根组件在宿主渲染上下文中可完整执行。"""
+    from cstos.todo_integration import ensure_todo_importable
+
+    ensure_todo_importable()
+    from cs_todo.view.app import App as TodoApp
+
+    rendered = render(container, TodoApp, vm=container.build_todo_view_model())
+    assert rendered is not None
