@@ -49,6 +49,10 @@ LOGO_SIZE = 22
 WINDOW_BUTTON_WIDTH = 46
 WINDOW_ICON_SIZE = 14
 WINDOW_CLOSE_ICON_SIZE = 16
+WINDOW_RESIZE_EDGE = 6
+"""无边框窗口边缘可拖拽缩放的命中厚度（px）。"""
+WINDOW_RESIZE_CORNER = 14
+"""四角缩放手柄的命中边长（px），略大于边缘以免接缝处失灵。"""
 
 # ── 侧边导航 ───────────────────────────────────────────────────
 RAIL_BUTTON = 44
@@ -294,6 +298,8 @@ __all__ = [
     "WINDOW_BUTTON_WIDTH",
     "WINDOW_CLOSE_ICON_SIZE",
     "WINDOW_ICON_SIZE",
+    "WINDOW_RESIZE_CORNER",
+    "WINDOW_RESIZE_EDGE",
     "XL",
     "XS",
     "XXL",

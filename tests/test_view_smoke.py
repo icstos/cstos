@@ -146,6 +146,7 @@ def test_all_components_render(container) -> None:
     from cstos.view.title_bar import TitleBar
     from cstos.view.widgets.avatar import avatar
     from cstos.view.widgets.detail_panel import detail_panel, empty_detail_panel
+    from cstos.view.window import window_resize_edges
     from cstos.view.workspace import WorkspaceLayout
 
     # 准备工作区与详情状态，让组件有真实数据可渲染
@@ -174,6 +175,7 @@ def test_all_components_render(container) -> None:
         ("SettingsView", SettingsView, (), {}),
         ("ShellLayout", ShellLayout, (), {}),
         ("IndexRedirect", IndexRedirect, (), {}),
+        ("window_resize_edges", window_resize_edges, (), {}),
         ("App", App, (), {}),
         ("RootView", RootView, (), {}),
     ]
@@ -217,3 +219,35 @@ def test_list_panel_empty_search_renders_hint(container) -> None:
     container.list_panel.set_query("绝不可能出现的关键词")
 
     render(container, ListPanel)
+
+
+def test_title_bar_drag_regions_are_maximizable(container) -> None:
+    """LOGO 区与中间空白区都可以拖动、双击最大化。"""
+    from cstos.view.title_bar import TitleBar
+
+    bar = render(container, TitleBar)
+    assert isinstance(bar, ft.Row)
+    drag_regions = [
+        control for control in bar.controls if isinstance(control, ft.WindowDragArea)
+    ]
+    assert len(drag_regions) == 2
+    # 双击由显式 GestureDetector 处理，关闭内置实现避免重复切换。
+    assert all(not region.maximizable for region in drag_regions)
+    assert all(
+        isinstance(region.content, ft.GestureDetector)
+        and callable(region.content.on_double_tap)
+        for region in drag_regions
+    )
+
+
+def test_window_resize_edges_cover_eight_directions(container) -> None:
+    """八向缩放手柄齐全，且都绑定了拖动事件。"""
+    from cstos.view.window import window_resize_edges
+
+    stack = render(container, window_resize_edges)
+    assert isinstance(stack, ft.Stack)
+    assert len(stack.controls) == 8
+    assert all(
+        callable(handle.on_pan_start) and handle.mouse_cursor is not None
+        for handle in stack.controls
+    )

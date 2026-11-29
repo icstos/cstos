@@ -20,6 +20,8 @@ from cstos.view.design import (
     WINDOW_BUTTON_WIDTH,
     WINDOW_CLOSE_ICON_SIZE,
     WINDOW_ICON_SIZE,
+    WINDOW_RESIZE_CORNER,
+    WINDOW_RESIZE_EDGE,
     Palette,
 )
 
@@ -50,6 +52,9 @@ def apply_window_settings(
     page.window.min_width = window.min_width
     page.window.min_height = window.min_height
     page.window.bgcolor = bgcolor
+    # 无边框窗口仍要保留系统级缩放能力，边缘手柄通过
+    # ``Window.start_resizing`` 触发的就是这条通道。
+    page.window.resizable = True
 
     if window.frameless:
         page.window.frameless = True
@@ -120,6 +125,110 @@ def use_window() -> WindowActions:
         toggle_maximize=toggle_maximize,
         close=close,
     )
+
+
+_RESIZE_CURSORS: dict[ui.WindowResizeEdge, ui.MouseCursor] = {
+    ui.WindowResizeEdge.TOP: ui.MouseCursor.RESIZE_UP_DOWN,
+    ui.WindowResizeEdge.BOTTOM: ui.MouseCursor.RESIZE_UP_DOWN,
+    ui.WindowResizeEdge.LEFT: ui.MouseCursor.RESIZE_LEFT_RIGHT,
+    ui.WindowResizeEdge.RIGHT: ui.MouseCursor.RESIZE_LEFT_RIGHT,
+    ui.WindowResizeEdge.TOP_LEFT: ui.MouseCursor.RESIZE_UP_LEFT,
+    ui.WindowResizeEdge.TOP_RIGHT: ui.MouseCursor.RESIZE_UP_RIGHT,
+    ui.WindowResizeEdge.BOTTOM_LEFT: ui.MouseCursor.RESIZE_DOWN_LEFT,
+    ui.WindowResizeEdge.BOTTOM_RIGHT: ui.MouseCursor.RESIZE_DOWN_RIGHT,
+}
+
+
+def _resize_handle(
+    *,
+    edge: ui.WindowResizeEdge,
+    **bounds: int,
+) -> ui.GestureDetector:
+    """单个透明缩放手柄：按下并拖动时把手势交给系统窗口边框。
+
+    ``Window.start_resizing`` 是异步方法，必须在页面事件循环里启动；
+    一次拖拽只触发一次，避免重复请求打断系统原生缩放。
+    """
+    resizing = False
+
+    def start(_: object) -> None:
+        nonlocal resizing
+        if resizing:
+            return
+        resizing = True
+        page = ui.context.page
+
+        def done(_: object) -> None:
+            nonlocal resizing
+            resizing = False
+
+        task = page.run_task(page.window.start_resizing, edge)
+        if task is None:  # 测试替身等没有任务句柄的实现
+            resizing = False
+        else:
+            task.add_done_callback(done)
+
+    return ui.GestureDetector(
+        mouse_cursor=_RESIZE_CURSORS[edge],
+        on_pan_start=start,
+        content=ui.Container(expand=True),
+        **bounds,
+    )
+
+
+@ui.component
+def window_resize_edges() -> ui.Stack:
+    """覆盖在整个界面上的八向缩放手柄。
+
+    手柄只有几像素宽、完全透明，不会遮蔽内容；四角手柄略大，
+    避免横竖边缘交接处出现拖拽死角。
+    """
+    edge_width = WINDOW_RESIZE_EDGE
+    corner = WINDOW_RESIZE_CORNER
+    edges = ui.WindowResizeEdge
+    handles = [
+        _resize_handle(
+            edge=edges.TOP,
+            left=corner,
+            right=corner,
+            top=0,
+            height=edge_width,
+        ),
+        _resize_handle(
+            edge=edges.BOTTOM,
+            left=corner,
+            right=corner,
+            bottom=0,
+            height=edge_width,
+        ),
+        _resize_handle(
+            edge=edges.LEFT,
+            top=corner,
+            bottom=corner,
+            left=0,
+            width=edge_width,
+        ),
+        _resize_handle(
+            edge=edges.RIGHT,
+            top=corner,
+            bottom=corner,
+            right=0,
+            width=edge_width,
+        ),
+        _resize_handle(
+            edge=edges.TOP_LEFT, left=0, top=0, width=corner, height=corner
+        ),
+        _resize_handle(
+            edge=edges.TOP_RIGHT, right=0, top=0, width=corner, height=corner
+        ),
+        _resize_handle(
+            edge=edges.BOTTOM_LEFT, left=0, bottom=0, width=corner, height=corner
+        ),
+        _resize_handle(
+            edge=edges.BOTTOM_RIGHT, right=0, bottom=0, width=corner, height=corner
+        ),
+    ]
+    return ui.Stack(controls=handles, expand=True, fit=ui.StackFit.EXPAND)
 
 
 @ui.component
@@ -214,4 +323,10 @@ def window_controls(
     return ui.Row(controls, spacing=0)
 
 
-__all__ = ["WindowActions", "apply_window_settings", "use_window", "window_controls"]
+__all__ = [
+    "WindowActions",
+    "apply_window_settings",
+    "use_window",
+    "window_controls",
+    "window_resize_edges",
+]

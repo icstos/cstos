@@ -18,8 +18,9 @@ from cstos.view.window import use_window, window_controls
 def TitleBar() -> ui.Row:
     """标题栏：左侧 LOGO + 中间拖动区 + 右侧窗口按钮。
 
-    LOGO 固定在与侧栏等宽的左列，绝不进入可展开的拖动区，因此不会被居中；
-    中间的拖动区占据剩余宽度，双击可最大化 / 还原；窗口控制按钮固定在最右。
+    LOGO 固定在与侧栏等宽的左列（自身也是拖动区），绝不进入可展开的拖动区，
+    因此不会被居中；中间拖动区占据剩余宽度；除右侧按钮外，整个顶部支持
+    拖动与双击最大化 / 还原；窗口控制按钮固定在最右。
 
     Returns:
         标题栏行。
@@ -28,6 +29,10 @@ def TitleBar() -> ui.Row:
     palette = Palette.of(theme.colors)
     window = use_window()
     height = theme.layout.title_bar_h
+
+    def toggle_maximize(_: object) -> None:
+        """显式处理双击：不依赖 WindowDragArea 的内置双击实现。"""
+        window.toggle_maximize()
 
     fallback = ui.Icon(ui.Icons.APPS, size=LOGO_SIZE, color=palette.accent)
     logo_src = app_logo_src()
@@ -45,17 +50,30 @@ def TitleBar() -> ui.Row:
 
     return ui.Row(
         [
-            ui.Container(
+            ui.WindowDragArea(
                 width=theme.layout.nav_width,
                 height=height,
-                bgcolor=palette.bar,
-                alignment=ui.Alignment.CENTER,
-                content=logo,
+                maximizable=False,
+                content=ui.GestureDetector(
+                    on_double_tap=toggle_maximize,
+                    content=ui.Container(
+                        width=theme.layout.nav_width,
+                        height=height,
+                        bgcolor=palette.bar,
+                        alignment=ui.Alignment.CENTER,
+                        content=logo,
+                    ),
+                ),
             ),
             ui.WindowDragArea(
                 expand=True,
-                maximizable=True,
-                content=ui.Container(expand=True, height=height),
+                maximizable=False,
+                content=ui.GestureDetector(
+                    on_double_tap=toggle_maximize,
+                    content=ui.Container(
+                        expand=True, height=height, bgcolor=palette.bar
+                    ),
+                ),
             ),
             ui.Container(
                 height=height,

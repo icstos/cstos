@@ -25,6 +25,7 @@ from cstos.view.hooks import use_navigate, use_palette, use_view_model
 from cstos.view.project_management import ProjectManagementView
 from cstos.view.settings import SettingsView
 from cstos.view.shell import ShellLayout
+from cstos.view.window import window_resize_edges
 from cstos.view.workspace import WorkspaceLayout
 
 
@@ -94,13 +95,21 @@ def App() -> ui.Control:
 def RootView() -> ui.Control:
     """应用根视图。
 
-    Flet 1.x 中 ``page.bgcolor`` 不属于 ``Page``，页面级背景由本容器承载。
+    Flet 1.x 中 ``page.bgcolor`` 不属于 ``Page``，页面级背景由底层容器承载；
+    上层叠加透明边缘手柄，让无边框窗口仍能八向拖拽缩放。
 
     Returns:
         根容器。
     """
     palette = use_palette()
-    return ui.Container(expand=True, bgcolor=palette.canvas, content=App())
+    return ui.Stack(
+        controls=[
+            ui.Container(expand=True, bgcolor=palette.canvas, content=App()),
+            window_resize_edges(),
+        ],
+        expand=True,
+        fit=ui.StackFit.EXPAND,
+    )
 
 
 @ui.component

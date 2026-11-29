@@ -9,7 +9,7 @@ Enterprise collaboration desktop application built on **cs-ui**, a local declara
 - **Email**: Email list and detail viewing
 - **Project Management**: Embeds the [cs-project-management](projects/cs-project-management) app in-process via `FletApp`, started lazily on first visit
 - **Theme Customization**: Customizable accent color, sidebar color, background, and more
-- **Frameless Window**: Custom title bar with drag, minimize, maximize, and close support
+- **Frameless Window**: Custom title bar with drag, double-click maximize, minimize/maximize/close, and eight-direction edge resizing
 - **Responsive Layout**: List panel width can be freely adjusted by dragging
 
 ## Tech Stack
