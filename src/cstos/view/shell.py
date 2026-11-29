@@ -73,6 +73,7 @@ def ShellLayout() -> ui.Control:
         ],
         expand=True,
         spacing=0,
+        horizontal_alignment=ui.CrossAxisAlignment.STRETCH,
     )
 
 

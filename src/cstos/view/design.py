@@ -44,6 +44,8 @@ FONT_HEADLINE = ui.FONT_SIZE["headline"]  # 20
 
 # ── 窗口骨架 ───────────────────────────────────────────────────
 TITLE_BAR_HEIGHT = 40
+LOGO_SIZE = 22
+"""标题栏 LOGO 尺寸：与侧栏图标列同宽，缩小时红蓝双色仍可辨认。"""
 WINDOW_BUTTON_WIDTH = 46
 WINDOW_ICON_SIZE = 14
 WINDOW_CLOSE_ICON_SIZE = 16
@@ -264,6 +266,7 @@ __all__ = [
     "FONT_TITLE",
     "LG",
     "LIST_HEADER_HEIGHT",
+    "LOGO_SIZE",
     "MD",
     "PIN_ICON",
     "RADIUS_FULL",
