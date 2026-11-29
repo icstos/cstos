@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from sqlmodel import SQLModel, select
 
@@ -134,6 +136,25 @@ class TestAuth:
         route = container.settings.logout()
         assert route == "/login"
         assert container.auth_service.current_session() is None
+
+    def test_session_is_cached_until_explicit_refresh(
+        self, container, tmp_path
+    ) -> None:
+        """会话文件只在首次读取，refresh() 后才重新加载。"""
+        service = container.auth_service
+        assert service.current_session() is None
+
+        session_file = tmp_path / "auth.json"
+        session_file.write_text(
+            json.dumps(
+                {"user_id": 1, "username": "admin", "avatar_color": "#3b7cff"}
+            ),
+            encoding="utf-8",
+        )
+
+        assert service.current_session() is None
+        refreshed = service.refresh()
+        assert refreshed is not None and refreshed.username == "admin"
 
 
 # ── 列表 ────────────────────────────────────────────────────

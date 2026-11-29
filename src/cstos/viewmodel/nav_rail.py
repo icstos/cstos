@@ -24,11 +24,13 @@ class NavRailViewModel(ViewModel):
         self._workspace = workspace
         self._auth = auth
         self._session: AuthSession | None = auth.current_session()
+        # 模块清单只在启动期写入，渲染期复用快照，避免每次导航都查库。
+        self._modules: tuple[Module, ...] = workspace.list_modules()
 
     @property
     def modules(self) -> tuple[Module, ...]:
-        """全部功能模块。"""
-        return self._workspace.list_modules()
+        """全部功能模块（启动期快照）。"""
+        return self._modules
 
     @property
     def session(self) -> AuthSession | None:

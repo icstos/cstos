@@ -198,6 +198,15 @@ Configuration file is located at [config.toml](config.toml), with the following 
 | ----- | ---- | ------------------------- | ----------------------- |
 | `url` | str  | "sqlite:///data/cstos.db" | Database connection URL |
 
+## Startup Logging
+
+Every launch writes per-stage timings to `logs/cstos.log` and mirrors them to the console. Once the first frame is assembled, a `startup.ready` JSON summary records `total_ms` plus each stage's `duration_ms` (`import_ui`, `client_connect_wait`, `build_container`, `configure_page`, `render_root`).
+
+| Environment variable | Default | Description |
+| --- | --- | --- |
+| `CSTOS_LOG_LEVEL` | `INFO` | Log level; use `DEBUG` for more detail |
+| `CSTOS_LOG_FILE` | `logs/cstos.log` | Custom log path; falls back to console-only if unwritable |
+
 ## Data Models
 
 ### Module (Feature Module)

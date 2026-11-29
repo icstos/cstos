@@ -38,10 +38,30 @@ class AuthService:
         self._users = users
         self._hasher = hasher
         self._sessions = sessions
+        self._session: AuthSession | None = None
+        self._session_loaded = False
 
     def current_session(self) -> AuthSession | None:
-        """返回当前登录会话；未登录时为 ``None``。"""
-        return self._sessions.load()
+        """返回当前登录会话；未登录时为 ``None``。
+
+        会话文件在进程内只读取一次，登录 / 注册 / 登出时同步更新缓存，
+        避免每次导航都触发一次磁盘 I/O。
+        """
+        if not self._session_loaded:
+            self._session = self._sessions.load()
+            self._session_loaded = True
+        return self._session
+
+    def refresh(self) -> AuthSession | None:
+        """强制从持久化介质重新读取会话。"""
+        self._session = self._sessions.load()
+        self._session_loaded = True
+        return self._session
+
+    def _remember(self, session: AuthSession | None) -> None:
+        """更新进程内会话缓存。"""
+        self._session = session
+        self._session_loaded = True
 
     def login(self, username: str, password: str) -> AuthSession | None:
         """校验凭据并建立会话。
@@ -60,6 +80,7 @@ class AuthService:
             return None
         session = _to_session(user, user_id=user.id)
         self._sessions.save(session)
+        self._remember(session)
         return session
 
     def register(self, username: str, password: str) -> AuthSession | None:
@@ -79,6 +100,7 @@ class AuthService:
             return None
         session = _to_session(user, user_id=user.id)
         self._sessions.save(session)
+        self._remember(session)
         return session
 
     def change_password(self, old_password: str, new_password: str) -> bool:
@@ -91,7 +113,7 @@ class AuthService:
         Returns:
             修改成功返回 ``True``；未登录或旧密码错误返回 ``False``。
         """
-        session = self._sessions.load()
+        session = self.current_session()
         if session is None:
             return False
         user = self._users.get(session.user_id)
@@ -107,3 +129,4 @@ class AuthService:
     def logout(self) -> None:
         """登出并清除持久化的会话。"""
         self._sessions.clear()
+        self._remember(None)

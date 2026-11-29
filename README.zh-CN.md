@@ -194,6 +194,15 @@ python main.py
 | ----- | --- | ------------------------- | --------- |
 | `url` | str | "sqlite:///data/cstos.db" | 数据库连接 URL |
 
+## 启动日志与耗时
+
+每次启动都会把各阶段耗时写入 `logs/cstos.log`（同时输出到控制台），并在首帧装配完成后输出一条 `startup.ready` JSON 汇总，包含 `total_ms` 与分阶段 `duration_ms`。典型阶段：`import_ui`、`client_connect_wait`、`build_container`、`configure_page`、`render_root`。
+
+| 环境变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `CSTOS_LOG_LEVEL` | `INFO` | 日志级别，设为 `DEBUG` 可看到更多细节 |
+| `CSTOS_LOG_FILE` | `logs/cstos.log` | 自定义日志文件路径；不可写时自动退化为仅控制台输出 |
+
 ## 数据模型
 
 ### Module（功能模块）

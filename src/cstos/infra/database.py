@@ -20,12 +20,12 @@ logger = logging.getLogger(__name__)
 
 _SQLITE_PREFIX = "sqlite:///"
 
-# 为既有 Item 表补齐后加的列。SQLite 不支持 ADD COLUMN IF NOT EXISTS，
-# 重复执行会报错，因此逐条捕获忽略以实现幂等。
-_ITEM_MIGRATIONS: tuple[str, ...] = (
-    "ALTER TABLE item ADD COLUMN is_unread BOOLEAN DEFAULT FALSE",
-    "ALTER TABLE item ADD COLUMN is_pinned BOOLEAN DEFAULT FALSE",
-    "ALTER TABLE item ADD COLUMN is_hidden BOOLEAN DEFAULT FALSE",
+# 为既有 Item 表补齐后加的列。先查表结构再补缺失列，避免每次启动
+# 都执行三条必然失败的 ALTER TABLE 并吞掉异常。
+_ITEM_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("is_unread", "BOOLEAN DEFAULT FALSE"),
+    ("is_pinned", "BOOLEAN DEFAULT FALSE"),
+    ("is_hidden", "BOOLEAN DEFAULT FALSE"),
 )
 
 
@@ -80,13 +80,22 @@ class SqliteDatabase:
     def _migrate_item_columns(self) -> None:
         """为既有 Item 表补齐后加的布尔列（幂等）。
 
-        SQLite 没有 ``ADD COLUMN IF NOT EXISTS``，列已存在时必然抛错，
-        这是**预期内**的结果，因此静默忽略；用调试日志留下痕迹便于排查。
+        一次性读取 ``PRAGMA table_info(item)`` 得到现有列，只对缺失列执行
+        ``ALTER TABLE``。相比「先执行再吞异常」更省启动时间，也不会把
+        预期内的错误混进日志。
         """
         with self.engine.connect() as connection:
-            for statement in _ITEM_MIGRATIONS:
-                try:
-                    connection.execute(text(statement))
-                except Exception as error:  # noqa: BLE001
-                    logger.debug("跳过已存在的列: %s (%s)", statement, error)
-            connection.commit()
+            existing = {
+                row[1] for row in connection.execute(text("PRAGMA table_info(item)"))
+            }
+            added: list[str] = []
+            for name, definition in _ITEM_COLUMNS:
+                if name in existing:
+                    continue
+                connection.execute(
+                    text(f"ALTER TABLE item ADD COLUMN {name} {definition}")
+                )
+                added.append(name)
+            if added:
+                connection.commit()
+                logger.info("item 表已补齐列: %s", ", ".join(added))

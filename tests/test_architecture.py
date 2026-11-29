@@ -31,7 +31,9 @@ ALLOWED_IMPORTS: dict[str, frozenset[str]] = {
 }
 
 # 组合根与入口可以引用任意层
-ROOT_MODULES: frozenset[str] = frozenset({"container", "main", "_paths", "bootstrap"})
+ROOT_MODULES: frozenset[str] = frozenset(
+    {"container", "main", "_paths", "bootstrap", "startup"}
+)
 
 # 界面技术栈：只有视图层可以用，且必须经 ui 组件库
 UI_PACKAGE = "ui"
