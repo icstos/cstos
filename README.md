@@ -1,6 +1,6 @@
 # CSTOS
 
-Enterprise collaboration desktop application built on **cs-ui**, a local declarative UI library that wraps Flet 1.x. Ships chat, contacts, email, and project management modules.
+Enterprise collaboration desktop application built on **cs-ui**, a local declarative UI library that wraps Flet 1.x. Ships chat, contacts, email, project management, and to-do modules.
 
 ## Features
 
@@ -8,6 +8,7 @@ Enterprise collaboration desktop application built on **cs-ui**, a local declara
 - **Contacts**: Department and contact browsing
 - **Email**: Email list and detail viewing
 - **Project Management**: Embeds the [cs-project-management](projects/cs-project-management) app in-process via `FletApp`, started lazily on first visit
+- **To-Do**: Embeds the [cs-todo](projects/cs-todo) app in-process via `FletApp`; tasks keep using their own database
 - **Theme Customization**: Customizable accent color, sidebar color, background, and more
 - **Frameless Window**: Custom title bar with drag, double-click maximize, minimize/maximize/close, and eight-direction edge resizing
 - **Responsive Layout**: List panel width can be freely adjusted by dragging
@@ -97,6 +98,7 @@ cstos/
 │           ├── title_bar.py  # 自有标题栏（无边框窗口）
 │           ├── nav_rail.py  # 侧边导航栏
 │           ├── project_management.py  # FletApp 嵌入式项目管理页
+│           ├── todo.py  # FletApp 嵌入式待办事项页
 │           ├── workspace.py  # 列表 + 详情双栏布局
 │           ├── list_panel.py  # 列表、搜索、右键菜单、拖动调宽
 │           ├── detail_chat.py  # 消息气泡 + 输入栏
@@ -263,9 +265,11 @@ layering violation fails the suite instead of silently rotting.
 2. Add the route in `src/cstos/view/app.py` and a view model in `src/cstos/viewmodel/`
 3. Register the view model in `src/cstos/container.py`
 
-Embedded child apps (such as project management) add one step: expose a session
-launcher in `src/cstos/embedded_apps.py`, then host it with `ui.FletApp` in
-`view/<module>.py`. Transport details never leak into the view layer.
+Embedded child apps (such as project management and to-do) add one step: add a
+`_guest_main_*` session entry and a thin `EmbeddedAppServer` subclass in
+`src/cstos/embedded_apps.py`, then host it with `ui.FletApp` in `view/<module>.py`.
+Transport details never leak into the view layer. Existing databases pick up new
+module records automatically.
 
 ### Customizing Theme
 

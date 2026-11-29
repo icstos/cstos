@@ -52,6 +52,13 @@ def _modules() -> list[Module]:
             icon_filled="FOLDER",
             sort_order=3,
         ),
+        Module(
+            id=ModuleId.TODO,
+            label="待办事项",
+            icon="CHECK_CIRCLE_OUTLINE",
+            icon_filled="CHECK_CIRCLE",
+            sort_order=4,
+        ),
     ]
 
 

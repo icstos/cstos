@@ -13,7 +13,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from cstos.embedded_apps import ProjectManagementServer, free_local_port
+from cstos.embedded_apps import ProjectManagementServer, TodoServer, free_local_port
 from cstos.infra import (
     JsonSessionStore,
     Pbkdf2PasswordHasher,
@@ -65,6 +65,8 @@ class AppContainer:
     # 嵌入式子应用：视图只使用 URL 与启动器，不接触传输实现。
     project_management_url: str
     launch_project_management: Callable[[], Awaitable[None]]
+    todo_url: str
+    launch_todo: Callable[[], Awaitable[None]]
 
 
 def build_container(
@@ -99,6 +101,7 @@ def build_container(
 
     # ── 嵌入式子应用 ────────────────────────────────────────
     project_server = ProjectManagementServer(free_local_port())
+    todo_server = TodoServer(free_local_port())
 
     return AppContainer(
         settings_service=settings_service,
@@ -117,4 +120,6 @@ def build_container(
         settings=SettingsViewModel(settings_service, theme, auth_service),
         project_management_url=project_server.url,
         launch_project_management=project_server.start,
+        todo_url=todo_server.url,
+        launch_todo=todo_server.start,
     )

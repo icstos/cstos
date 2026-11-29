@@ -5,7 +5,7 @@
 * ``/login``、``/register`` —— 独立全屏页（无外壳）；
 * 其余路由挂在外壳下：``/`` 重定向、``/settings`` 设置页、
   ``chat`` / ``contacts`` / ``email`` 三个工作区，以及用 ``FletApp``
-  承载项目管理主程序的 ``/project-management``；
+  承载项目管理与待办事项主程序的 ``/project-management`` / ``/todo``；
 * 未匹配路由回落到根重定向。
 
 根视图用 ``Router(manage_views=False)`` + ``page.render`` 的「根视图模式」：
@@ -25,6 +25,7 @@ from cstos.view.hooks import use_navigate, use_palette, use_view_model
 from cstos.view.project_management import ProjectManagementView
 from cstos.view.settings import SettingsView
 from cstos.view.shell import ShellLayout
+from cstos.view.todo import TodoView
 from cstos.view.window import window_resize_edges
 from cstos.view.workspace import WorkspaceLayout
 
@@ -68,6 +69,7 @@ def App() -> ui.Control:
                     ui.Route(
                         path="project-management", component=ProjectManagementView
                     ),
+                    ui.Route(path="todo", component=TodoView),
                     ui.Route(
                         path="chat",
                         component=WorkspaceLayout,

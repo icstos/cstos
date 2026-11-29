@@ -1,6 +1,6 @@
 # CSTOS
 
-企业协作桌面应用，基于本地 UI 库 **cs-ui**（封装 Flet 1.x 的声明式组件库）构建，提供聊天、通讯录、邮箱和项目管理等功能模块。
+企业协作桌面应用，基于本地 UI 库 **cs-ui**（封装 Flet 1.x 的声明式组件库）构建，提供聊天、通讯录、邮箱、项目管理和待办事项等功能模块。
 
 ## 功能特性
 
@@ -8,6 +8,7 @@
 - **通讯录**：部门和联系人浏览
 - **邮箱**：邮件列表与详情查看
 - **项目管理**：通过 `FletApp` 在同进程内嵌 [cs-project-management](projects/cs-project-management) 主程序，按需启动
+- **待办事项**：通过 `FletApp` 在同进程内嵌 [cs-todo](projects/cs-todo) 主程序，任务数据沿用其自身数据库
 - **主题自定义**：支持自定义主题色、侧栏色、背景色等
 - **无边框窗口**：自定义标题栏，支持拖动、双击最大化、最小化/最大化/关闭，以及界面边缘八向拖拽缩放
 - **响应式布局**：列表面板宽度可自由拖拽调整
@@ -94,6 +95,7 @@ cstos/
 │           ├── title_bar.py  # 自有标题栏（无边框窗口）
 │           ├── nav_rail.py  # 侧边导航栏
 │           ├── project_management.py  # FletApp 嵌入式项目管理页
+│           ├── todo.py  # FletApp 嵌入式待办事项页
 │           ├── workspace.py  # 列表 + 详情双栏布局
 │           ├── list_panel.py  # 列表、搜索、右键菜单、拖动调宽
 │           ├── detail_chat.py  # 消息气泡 + 输入栏
@@ -259,8 +261,10 @@ python tests/manual/theme_check.py   # 驱动一次真实换肤并验证全局�
 2. 在 `src/cstos/view/app.py` 中登记路由，并在 `src/cstos/viewmodel/` 中添加对应视图模型
 3. 在 `src/cstos/container.py` 中完成装配
 
-嵌入式子应用（如项目管理）多一步：在 `src/cstos/embedded_apps.py` 提供会话启动器，
-再由 `view/<module>.py` 用 `ui.FletApp` 承载；具体传输细节不进入视图层。
+嵌入式子应用（如项目管理、待办事项）多一步：在 `src/cstos/embedded_apps.py` 补一个
+`_guest_main_*` 会话入口与对应的 `EmbeddedAppServer` 子类，再由 `view/<module>.py` 用
+`ui.FletApp` 承载；传输地址、端口与子程序依赖都不进入视图层。既有数据库会自动补齐
+新增模块记录，无需手工重建。
 
 ### 自定义主题
 

@@ -13,6 +13,7 @@ from cstos.models.constants import (
     REGISTER_ROUTE,
     ROOT_ROUTE,
     SETTINGS_ROUTE,
+    TODO_ROUTE,
 )
 from cstos.models.entities import (
     DEFAULT_AVATAR_COLOR,
@@ -41,6 +42,7 @@ __all__ = [
     "REGISTER_ROUTE",
     "ROOT_ROUTE",
     "SETTINGS_ROUTE",
+    "TODO_ROUTE",
     "AppSettings",
     "ColorSettings",
     "DatabaseSettings",

@@ -128,7 +128,7 @@ def render(container, fn, *args: Any, **kwargs: Any) -> object:
 def test_container_assembly(container) -> None:
     """容器装配后核心依赖齐备。"""
     assert container.theme.colors.accent
-    assert len(container.workspace_service.list_modules()) == 4
+    assert len(container.workspace_service.list_modules()) == 5
 
 
 def test_all_components_render(container) -> None:
@@ -144,6 +144,7 @@ def test_all_components_render(container) -> None:
     from cstos.view.settings import SettingsView
     from cstos.view.shell import ShellLayout
     from cstos.view.title_bar import TitleBar
+    from cstos.view.todo import TodoView
     from cstos.view.widgets.avatar import avatar
     from cstos.view.widgets.detail_panel import detail_panel, empty_detail_panel
     from cstos.view.window import window_resize_edges
@@ -164,6 +165,7 @@ def test_all_components_render(container) -> None:
         ("TitleBar", TitleBar, (), {}),
         ("NavRail", NavRail, (), {}),
         ("ProjectManagementView", ProjectManagementView, (), {}),
+        ("TodoView", TodoView, (), {}),
         ("ListPanel", ListPanel, (), {}),
         ("WorkspaceLayout", WorkspaceLayout, (), {}),
         ("ChatDetail", ChatDetail, (), {}),

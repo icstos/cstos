@@ -21,6 +21,9 @@ SETTINGS_ROUTE = "/settings"
 PROJECT_MANAGEMENT_ROUTE = "/project-management"
 """项目管理模块路由，承载嵌入式子应用。"""
 
+TODO_ROUTE = "/todo"
+"""待办事项模块路由，承载嵌入式子应用。"""
+
 LOGIN_ROUTE = "/login"
 REGISTER_ROUTE = "/register"
 ROOT_ROUTE = "/"
