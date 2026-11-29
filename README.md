@@ -79,7 +79,7 @@ cstos/
 │       ├── viewmodel/                  # 第 4 层：纯 Python 界面状态
 │       │   ├── base.py  # ViewModel 基类 + RouteTarget 约定
 │       │   ├── theme.py  # ThemeState（全局响应式配色）
-│       │   ├── shell.py  # 标签页 + 登录守卫
+│       │   ├── shell.py  # Login guard + default route
 │       │   ├── nav_rail.py  # 模块列表、当前用户、激活模块
 │       │   ├── list_panel.py  # 条目、搜索词、宽度、右键菜单动作
 │       │   ├── chat_detail.py  # 消息与草稿
@@ -95,7 +95,6 @@ cstos/
 │           ├── window.py  # 窗口配置 + use_window() + 窗口按钮组
 │           ├── shell.py  # 标题栏 + 导航栏 + 内容区 + 搜索
 │           ├── title_bar.py  # 自有标题栏（无边框窗口）
-│           ├── tab_bar.py  # 标签条
 │           ├── nav_rail.py  # 侧边导航栏
 │           ├── project_management.py  # FletApp 嵌入式项目管理页
 │           ├── workspace.py  # 列表 + 详情双栏布局

@@ -44,9 +44,6 @@ FONT_HEADLINE = ui.FONT_SIZE["headline"]  # 20
 
 # ── 窗口骨架 ───────────────────────────────────────────────────
 TITLE_BAR_HEIGHT = 40
-TAB_HEIGHT = 40
-"""标签页高度与标题栏一致：激活标签的底色直接与下方内容连成一体。"""
-TAB_CLOSE_SIZE = 18
 WINDOW_BUTTON_WIDTH = 46
 WINDOW_ICON_SIZE = 14
 WINDOW_CLOSE_ICON_SIZE = 16
@@ -196,9 +193,6 @@ class Palette:
     bar_text: str
     """标题栏主文字。"""
 
-    bar_muted: str
-    """标题栏次要文字 / 未激活标签。"""
-
     bar_icon: str
     """标题栏窗口控制图标。"""
 
@@ -216,9 +210,6 @@ class Palette:
 
     hover: str
     """浅色面板上的悬停覆盖层（主题感知，随明暗自动解析）。"""
-
-    bar_hover: str
-    """深色标题栏上的悬停覆盖层。"""
 
     @classmethod
     def of(cls, colors: ColorSettings) -> Palette:
@@ -245,18 +236,12 @@ class Palette:
             rail_icon=colors.icon_inactive,
             bar=colors.title_bar,
             bar_text=colors.text if bar_is_light else colors.title_text,
-            bar_muted=colors.text_sec if bar_is_light else colors.title_subtitle,
             bar_icon=colors.text_sec if bar_is_light else colors.window_btn_icon,
             bubble=colors.chat_self_bg,
             bubble_border=colors.chat_self_border,
             danger=ui.semantic_text("danger"),
             success=ui.semantic_text("success"),
             hover=ui.overlay(0.05),
-            bar_hover=(
-                ui.overlay(0.07)
-                if bar_is_light
-                else ui.Colors.with_opacity(0.08, ui.Colors.WHITE)
-            ),
         )
 
 
@@ -301,8 +286,6 @@ __all__ = [
     "SEND_SIZE",
     "SETTINGS_MAX_WIDTH",
     "SM",
-    "TAB_CLOSE_SIZE",
-    "TAB_HEIGHT",
     "TITLE_BAR_HEIGHT",
     "UNREAD_DOT",
     "WINDOW_BUTTON_WIDTH",

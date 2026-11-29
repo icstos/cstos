@@ -23,7 +23,6 @@ from cstos.viewmodel import (
     LoginViewModel,
     RegisterViewModel,
     SearchOverlayViewModel,
-    ShellViewModel,
     ThemeState,
 )
 
@@ -217,67 +216,8 @@ def container_layout(vm: ListPanelViewModel):
 
 
 class TestShellAndSearch:
-    def test_tabs_are_created_once(self, container) -> None:
-        shell: ShellViewModel = container.shell
-        login = LoginViewModel(container.auth_service, container.workspace_service)
-        login.set_username(DEFAULT_USERNAME)
-        login.set_password(DEFAULT_PASSWORD)
-        login.submit()
-
-        shell.sync_location("/chat/zhang")
-        shell.sync_location("/chat/zhang")
-
-        assert len(shell.tabs) == 1
-        assert shell.tabs[0].title == "张三"
-
-    def test_settings_route_creates_tab(self, container) -> None:
-        shell: ShellViewModel = container.shell
-        login = LoginViewModel(container.auth_service, container.workspace_service)
-        login.set_username(DEFAULT_USERNAME)
-        login.set_password(DEFAULT_PASSWORD)
-        login.submit()
-
-        shell.sync_location("/settings")
-        assert [tab.title for tab in shell.tabs] == ["设置"]
-
-    def test_project_management_route_creates_tab(self, container) -> None:
-        """项目管理没有列表条目，但作为嵌入式模块应有独立标签。"""
-        shell: ShellViewModel = container.shell
-        login = LoginViewModel(container.auth_service, container.workspace_service)
-        login.set_username(DEFAULT_USERNAME)
-        login.set_password(DEFAULT_PASSWORD)
-        login.submit()
-
-        shell.sync_location("/project-management")
-        assert [tab.title for tab in shell.tabs] == ["项目管理"]
-
-    def test_close_active_tab_navigates_to_neighbour(self, container) -> None:
-        shell: ShellViewModel = container.shell
-        login = LoginViewModel(container.auth_service, container.workspace_service)
-        login.set_username(DEFAULT_USERNAME)
-        login.set_password(DEFAULT_PASSWORD)
-        login.submit()
-
-        shell.sync_location("/chat/zhang")
-        shell.sync_location("/chat/li")
-        shell.sync_location("/chat/li")
-
-        target = shell.close_tab("/chat/li")
-        assert target == "/chat/zhang"
-
-    def test_close_inactive_tab_does_not_navigate(self, container) -> None:
-        shell: ShellViewModel = container.shell
-        login = LoginViewModel(container.auth_service, container.workspace_service)
-        login.set_username(DEFAULT_USERNAME)
-        login.set_password(DEFAULT_PASSWORD)
-        login.submit()
-
-        shell.sync_location("/chat/zhang")
-        shell.sync_location("/chat/li")
-        assert shell.close_tab("/chat/zhang") is None
-
     def test_unauthenticated_requires_login(self, container) -> None:
-        assert container.shell.sync_location("/chat/zhang") == "/login"
+        assert container.shell.guard_route() == "/login"
 
     def test_search_results_only_when_open(self, container) -> None:
         vm: SearchOverlayViewModel = container.search_overlay

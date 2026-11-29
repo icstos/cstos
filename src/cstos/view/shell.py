@@ -19,8 +19,8 @@ _SEARCH_KEY = "F"
 def ShellLayout() -> ui.Control:
     """主应用骨架。
 
-    外壳承担三件事：把路由位置同步给视图模型（含登录守卫）、注册全局快捷键、
-    拼装固定布局。业务状态一律留在视图模型里。
+    外壳承担三件事：登录守卫、注册全局快捷键、拼装固定布局。
+    业务状态一律留在视图模型里。
 
     Returns:
         外壳布局容器。
@@ -31,13 +31,13 @@ def ShellLayout() -> ui.Control:
     navigate = use_navigate()
     location = ui.use_route_location()
 
-    def sync_route() -> None:
-        """同步标签页，并在未登录时跳转登录页。"""
-        target = shell.sync_location(location)
+    def enforce_login() -> None:
+        """未登录时跳转登录页。"""
+        target = shell.guard_route()
         if target:
             navigate(target)
 
-    ui.use_effect(sync_route, dependencies=[location])
+    ui.use_effect(enforce_login, dependencies=[location])
 
     def bind_shortcuts() -> Callable[[], None]:
         """注册全局快捷键，返回卸载清理函数。"""
@@ -58,22 +58,11 @@ def ShellLayout() -> ui.Control:
 
     ui.use_effect(bind_shortcuts, dependencies=[])
 
-    def close_tab(route: str) -> None:
-        """关闭标签，必要时跳到相邻标签。"""
-        target = shell.close_tab(route)
-        if target:
-            navigate(target)
-
     outlet = ui.use_route_outlet()
 
     return ui.Column(
         [
-            TitleBar(
-                tabs=shell.tabs,
-                active_route=location,
-                on_select=navigate,
-                on_close=close_tab,
-            ),
+            TitleBar(),
             ui.Row(
                 [NavRail(), ui.Container(content=outlet, expand=True)],
                 expand=True,

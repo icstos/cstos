@@ -129,7 +129,6 @@ def test_container_assembly(container) -> None:
     """容器装配后核心依赖齐备。"""
     assert container.theme.colors.accent
     assert len(container.workspace_service.list_modules()) == 4
-    assert container.shell.tabs == ()
 
 
 def test_all_components_render(container) -> None:
@@ -161,17 +160,7 @@ def test_all_components_render(container) -> None:
         ("avatar", avatar, ("张", "#3b7cff", 40), {}),
         ("detail_panel", detail_panel, (item, "副标题", ft.Text("body"), palette), {}),
         ("empty_detail_panel", empty_detail_panel, (palette,), {}),
-        (
-            "TitleBar(无标签)",
-            TitleBar,
-            (),
-            {
-                "tabs": (),
-                "active_route": "/chat/zhang",
-                "on_select": lambda r: None,
-                "on_close": lambda r: None,
-            },
-        ),
+        ("TitleBar", TitleBar, (), {}),
         ("NavRail", NavRail, (), {}),
         ("ProjectManagementView", ProjectManagementView, (), {}),
         ("ListPanel", ListPanel, (), {}),
@@ -200,29 +189,6 @@ def test_all_components_render(container) -> None:
             )
 
     assert not failures, "以下组件渲染失败:\n\n" + "\n\n".join(failures)
-
-
-def test_title_bar_with_tabs(container) -> None:
-    """有标签时标题栏可渲染（覆盖标签页非空分支）。"""
-    from cstos.view.title_bar import TitleBar
-    from cstos.viewmodel import LoginViewModel
-
-    login = LoginViewModel(container.auth_service, container.workspace_service)
-    login.set_username("admin")
-    login.set_password("123456")
-    login.submit()
-
-    container.shell.sync_location("/chat/zhang")
-    assert len(container.shell.tabs) == 1
-
-    render(
-        container,
-        TitleBar,
-        tabs=container.shell.tabs,
-        active_route="/chat/zhang",
-        on_select=lambda route: None,
-        on_close=lambda route: None,
-    )
 
 
 def test_search_overlay_with_results(container) -> None:

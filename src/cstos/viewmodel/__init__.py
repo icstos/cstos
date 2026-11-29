@@ -18,7 +18,7 @@ from cstos.viewmodel.list_panel import ListPanelViewModel
 from cstos.viewmodel.nav_rail import NavRailViewModel
 from cstos.viewmodel.search_overlay import SearchOverlayViewModel
 from cstos.viewmodel.settings import SettingsViewModel
-from cstos.viewmodel.shell import ShellViewModel, TabData
+from cstos.viewmodel.shell import ShellViewModel
 from cstos.viewmodel.theme import ThemeState
 
 __all__ = [
@@ -33,7 +33,6 @@ __all__ = [
     "SearchOverlayViewModel",
     "SettingsViewModel",
     "ShellViewModel",
-    "TabData",
     "ThemeState",
     "ViewModel",
 ]
