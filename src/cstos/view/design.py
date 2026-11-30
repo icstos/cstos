@@ -67,6 +67,8 @@ RAIL_ACTION_ICON = 20
 AVATAR_LIST = 40
 AVATAR_DETAIL = 36
 AVATAR_RESULT = 32
+AVATAR_CORNER_RATIO = 0.22
+"""头像圆角率：边长的约五分之一，微信式圆角方形；越大越接近圆形。"""
 LIST_HEADER_HEIGHT = 56
 SEARCH_HEIGHT = 34
 SEARCH_RADIUS = 8
@@ -144,6 +146,18 @@ def readable_on(color: str, *, light: str = "#FFFFFF", dark: str = "#14171F") ->
     if channels is None:
         return light
     return dark if _luminance(channels) > 0.62 else light
+
+
+def avatar_radius(size: int) -> float:
+    """圆角方形的圆角半径：按边长等比缩放，各尺寸观感一致。
+
+    Args:
+        size: 头像边长。
+
+    Returns:
+        圆角半径（px），约为边长的五分之一；最小 1px，避免出现尖角。
+    """
+    return max(1.0, size * AVATAR_CORNER_RATIO)
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,6 +269,7 @@ __all__ = [
     "AUTH_CARD_PADDING",
     "AUTH_CARD_WIDTH",
     "AUTH_FIELD_WIDTH",
+    "AVATAR_CORNER_RATIO",
     "AVATAR_DETAIL",
     "AVATAR_LIST",
     "AVATAR_RESULT",
@@ -304,6 +319,7 @@ __all__ = [
     "XS",
     "XXL",
     "Palette",
+    "avatar_radius",
     "is_light",
     "readable_on",
 ]
