@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
 from cstos.infra.database import SqliteDatabase
@@ -18,7 +19,7 @@ from cstos.infra.seed import (
     ensure_modules,
     seed_catalog,
 )
-from cstos.models import Module, ModuleId
+from cstos.models import Item, Module, ModuleId
 from cstos.viewmodel import (
     ChatDetailViewModel,
     ListPanelViewModel,
@@ -49,6 +50,107 @@ def test_legacy_database_gains_project_module(tmp_path) -> None:
     with database.session() as session:
         ids = [module.id for module in session.exec(select(Module))]
     assert ids.count(ModuleId.PROJECT_MANAGEMENT) == 1
+
+
+# ── 未读计数 ────────────────────────────────────────────────
+
+
+class TestUnreadCount:
+    def test_mark_unread_writes_badge_count(self, container) -> None:
+        """右键「标为未读」后，角标有数字可显示。"""
+        service = container.workspace_service
+        service.mark_unread("zhang")
+
+        item = service.get_item("zhang")
+        assert item is not None
+        assert item.unread_count == 1
+        assert item.unread_badge_count == 1
+
+    def test_mark_read_clears_badge_count(self, container) -> None:
+        """查看后清未读：标记与计数同时归零。"""
+        service = container.workspace_service
+        service.mark_unread("zhang", count=5)
+        service.mark_read("zhang")
+
+        item = service.get_item("zhang")
+        assert item is not None
+        assert item.is_unread is False
+        assert item.unread_count == 0
+        assert item.unread_badge_count == 0
+
+    def test_nav_rail_totals_all_chat_unread(self, container) -> None:
+        """侧栏角标是聊天未读消息总和，并随服务写入即时更新。"""
+        service = container.workspace_service
+        service.mark_unread("zhang", count=2)
+        service.mark_unread("li", count=3)
+
+        assert container.nav_rail.chat_unread_total == 5
+
+        service.mark_read("zhang")
+        assert container.nav_rail.chat_unread_total == 3
+
+    def test_nav_rail_total_ignores_hidden_items(self, container) -> None:
+        """隐藏的会话不再计入侧栏角标。"""
+        service = container.workspace_service
+        service.mark_unread("zhang", count=4)
+        assert container.nav_rail.chat_unread_total == 4
+
+        service.hide_item("zhang")
+        assert container.nav_rail.chat_unread_total == 0
+
+    def test_badge_count_falls_back_and_respects_read_flag(self) -> None:
+        """旧数据只有未读标记时按 1 条算；已读一律不显示。"""
+        item = Item(id="legacy", module_id="chat", name="旧", is_unread=True)
+        assert item.unread_badge_count == 1
+
+        item.unread_count = 7
+        assert item.unread_badge_count == 7
+
+        item.is_unread = False
+        assert item.unread_badge_count == 0
+
+    def test_legacy_database_gains_unread_count(self, tmp_path) -> None:
+        """老库补列后，已标未读的条目自动补成 1 条，已有计数不被覆盖。"""
+        database = SqliteDatabase(f"sqlite:///{tmp_path / 'unread_legacy.db'}")
+        with database.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "CREATE TABLE module (id VARCHAR NOT NULL PRIMARY KEY, "
+                    "label VARCHAR NOT NULL, icon VARCHAR NOT NULL, "
+                    "icon_filled VARCHAR NOT NULL, sort_order INTEGER NOT NULL)"
+                )
+            )
+            connection.execute(
+                text(
+                    "CREATE TABLE item (id VARCHAR NOT NULL PRIMARY KEY, "
+                    "module_id VARCHAR NOT NULL, name VARCHAR NOT NULL, "
+                    "subtitle VARCHAR NOT NULL, preview VARCHAR NOT NULL, "
+                    "time VARCHAR NOT NULL, color VARCHAR NOT NULL, "
+                    "detail_title VARCHAR NOT NULL, detail_body VARCHAR NOT NULL, "
+                    "is_unread BOOLEAN DEFAULT 0, is_pinned BOOLEAN DEFAULT 0, "
+                    "is_hidden BOOLEAN DEFAULT 0)"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO module VALUES ('chat', '聊天', 'chat', 'chat', 0)"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO item (id, module_id, name, subtitle, preview, time, "
+                    "color, detail_title, detail_body, is_unread) "
+                    "VALUES ('legacy', 'chat', '旧', '', '', '', '#fff', '', '', 1)"
+                )
+            )
+
+        database.initialize(lambda session: None)
+        database.initialize(lambda session: None)  # 幂等
+
+        with database.session() as session:
+            item = session.get(Item, "legacy")
+            assert item is not None
+            assert item.unread_count == 1
 
 
 # ── 认证 ────────────────────────────────────────────────────
@@ -203,6 +305,16 @@ class TestListPanel:
         vm.resize_by(0)
         assert vm.width != start or layout.list_min == layout.list_max
 
+    def test_open_clears_unread_and_returns_route(self, vm, container) -> None:
+        """点击行即清未读，重复点击当前行也不会留下数字。"""
+        vm.sync_route("/chat/zhang")
+        container.workspace_service.mark_unread("zhang")
+        vm.refresh()
+        assert next(i for i in vm.items if i.id == "zhang").unread_badge_count == 1
+
+        assert vm.open("zhang") == "/chat/zhang"
+        assert next(i for i in vm.items if i.id == "zhang").unread_badge_count == 0
+
     def test_toggle_pin_changes_order(self, vm) -> None:
         vm.sync_route("/chat/zhang")
         before = [item.id for item in vm.items]
@@ -259,6 +371,20 @@ class TestShellAndSearch:
 
 
 class TestChatAndTheme:
+    def test_loading_chat_clears_unread(self, container) -> None:
+        """经路由打开会话也算已查看，角标数字随之消除。"""
+        service = container.workspace_service
+        service.mark_unread("zhang", count=3)
+        vm: ChatDetailViewModel = container.chat_detail
+
+        vm.load("zhang")
+        assert vm.item is not None and vm.item.unread_badge_count == 0
+
+        # 右键刚标为未读、又点开同一会话：路由没变也要清除
+        service.mark_unread("zhang", count=2)
+        vm.load("zhang")
+        assert vm.item is not None and vm.item.unread_badge_count == 0
+
     def test_send_message_appends_and_clears_draft(self, container) -> None:
         vm: ChatDetailViewModel = container.chat_detail
         vm.load("zhang")

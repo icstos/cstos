@@ -51,6 +51,7 @@ class Item(SQLModel, table=True):
         detail_title: 详情页标题。
         detail_body: 详情页正文。
         is_unread: 是否未读。
+        unread_count: 未读消息数；角标显示它，0 表示已读。
         is_pinned: 是否置顶。
         is_hidden: 是否隐藏。
     """
@@ -65,8 +66,20 @@ class Item(SQLModel, table=True):
     detail_title: str = ""
     detail_body: str = ""
     is_unread: bool = Field(default=False)
+    unread_count: int = Field(default=0)
     is_pinned: bool = Field(default=False)
     is_hidden: bool = Field(default=False)
+
+    @property
+    def unread_badge_count(self) -> int:
+        """角标应显示的未读数。
+
+        兼容旧数据：只标了 ``is_unread`` 而没有计数时按 1 条显示；
+        已读状态一律返回 0，避免出现「已读却挂着数字」。
+        """
+        if not self.is_unread:
+            return 0
+        return max(1, int(self.unread_count or 0))
 
     module: Module | None = Relationship(back_populates="items")
     messages: list["Message"] = Relationship(back_populates="item", cascade_delete=True)

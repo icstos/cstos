@@ -83,6 +83,26 @@ class ListPanelViewModel(ViewModel):
 
     # ── 状态变更 ────────────────────────────────────────────
 
+    def refresh(self) -> None:
+        """从服务重新加载列表并通知视图。
+
+        供其他面板改动条目状态（例如查看会话后清除未读）后调用，
+        保证列表角标与数据库一致。
+        """
+        self._reload_items()
+        self.notify()
+
+    def open(self, item_id: str) -> RouteTarget:
+        """打开条目：视为已查看，先清未读再返回路由。
+
+        放在这里是「点击行」的唯一入口：即使路由没变（重复点当前行），
+        也会执行清未读，避免角标残留。
+        """
+        self._workspace.mark_read(item_id)
+        self.refresh()
+        return self.item_route(item_id)
+
+
     def sync_route(self, location: str) -> RouteTarget:
         """路由变化时重载列表。
 

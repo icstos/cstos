@@ -19,12 +19,11 @@ from cstos.view.design import (
     MD,
     PIN_ICON,
     SM,
-    UNREAD_DOT,
     XS,
     Palette,
 )
 from cstos.view.hooks import use_navigate, use_palette, use_view_model
-from cstos.view.widgets.avatar import avatar
+from cstos.view.widgets.avatar import avatar_with_unread
 from cstos.view.widgets.fields import search_field
 
 _MENU_ITEM_HEIGHT = 40
@@ -70,7 +69,7 @@ def _row_menu(
     """
     return [
         _menu_item(
-            label="标记为未读",
+            label="标为未读",
             icon=ui.Icons.MARK_AS_UNREAD,
             palette=palette,
             on_click=lambda: on_action("mark_unread", item.id),
@@ -111,8 +110,9 @@ def _list_row(
     on_open: Callable[[], None],
     on_action: Callable[[str, str], None],
 ) -> ui.ContextMenu:
-    """单个列表条目：悬停高亮、选中竖条、未读圆点、置顶图钉、右键菜单。"""
+    """单个列表条目：悬停高亮、选中竖条、未读角标、置顶图钉、右键菜单。"""
     hovered, set_hovered = ui.use_state(False)
+    unread_count = item.unread_badge_count
 
     if selected:
         bgcolor = palette.accent_soft
@@ -129,25 +129,14 @@ def _list_row(
             ui.Text(item.time, size=FONT_CAPTION, color=palette.muted, max_lines=1)
         )
 
-    preview_meta: list[ui.Control] = [
-        ui.Text(
-            item.preview,
-            size=FONT_SMALL,
-            color=palette.accent if selected else palette.muted,
-            max_lines=1,
-            overflow=ui.TextOverflow.ELLIPSIS,
-            expand=True,
-        )
-    ]
-    if item.is_unread:
-        preview_meta.append(
-            ui.Container(
-                width=UNREAD_DOT,
-                height=UNREAD_DOT,
-                border_radius=UNREAD_DOT / 2,
-                bgcolor=palette.accent,
-            )
-        )
+    preview = ui.Text(
+        item.preview,
+        size=FONT_SMALL,
+        color=palette.accent if selected else palette.muted,
+        max_lines=1,
+        overflow=ui.TextOverflow.ELLIPSIS,
+        expand=True,
+    )
 
     row = ui.Container(
         bgcolor=bgcolor,
@@ -160,7 +149,9 @@ def _list_row(
         on_hover=lambda event: set_hovered(event.data == "true"),
         content=ui.Row(
             [
-                avatar(item.name, item.color, AVATAR_LIST),
+                avatar_with_unread(
+                    item.name, item.color, unread_count, palette, AVATAR_LIST
+                ),
                 ui.Column(
                     [
                         ui.Row(
@@ -170,7 +161,7 @@ def _list_row(
                                     size=FONT_BODY,
                                     weight=(
                                         ui.FontWeight.W_600
-                                        if selected or item.is_unread
+                                        if selected or unread_count
                                         else ui.FontWeight.W_500
                                     ),
                                     color=palette.text,
@@ -184,7 +175,7 @@ def _list_row(
                             vertical_alignment=ui.CrossAxisAlignment.CENTER,
                         ),
                         ui.Row(
-                            preview_meta,
+                            [preview],
                             spacing=SM,
                             vertical_alignment=ui.CrossAxisAlignment.CENTER,
                         ),
@@ -270,7 +261,7 @@ def ListPanel() -> ui.Row:
                     selected=view_model.is_selected(item.id),
                     palette=palette,
                     on_open=lambda item_id=item.id: navigate(
-                        view_model.item_route(item_id)
+                        view_model.open(item_id)
                     ),
                     on_action=activate,
                 )

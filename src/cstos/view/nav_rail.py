@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 import ui
 
-from cstos.models import SETTINGS_ROUTE
+from cstos.models import SETTINGS_ROUTE, ModuleId
 from cstos.view.contexts import use_container
 from cstos.view.design import (
     RAIL_ACTION_ICON,
@@ -27,7 +27,7 @@ from cstos.view.design import (
 )
 from cstos.view.hooks import use_navigate, use_theme, use_view_model
 from cstos.view.icons import resolve_icon
-from cstos.view.widgets.avatar import avatar
+from cstos.view.widgets.avatar import avatar, badge_overlay
 
 
 @ui.component
@@ -41,8 +41,9 @@ def _rail_button(
     size: int = RAIL_BUTTON,
     radius: int = RAIL_BUTTON_RADIUS,
     icon_size: int = RAIL_ICON,
+    badge_count: int = 0,
 ) -> ui.Container:
-    """导航栏按钮：悬停变亮、选中用实心强调色图标。"""
+    """导航栏按钮：悬停变亮、选中用实心强调色图标，可选未读数字角标。"""
     hovered, set_hovered = ui.use_state(False)
 
     if active:
@@ -51,6 +52,14 @@ def _rail_button(
         bgcolor = palette.rail_hover
     else:
         bgcolor = None
+
+    content: ui.Control = ui.Icon(
+        icon,
+        size=icon_size,
+        color=palette.accent if active else palette.rail_icon,
+    )
+    if badge_count:
+        content = badge_overlay(content, badge_count, palette, icon_size)
 
     return ui.Container(
         width=size,
@@ -62,11 +71,7 @@ def _rail_button(
         tooltip=tooltip,
         on_click=lambda _: on_click(),
         on_hover=lambda event: set_hovered(event.data == "true"),
-        content=ui.Icon(
-            icon,
-            size=icon_size,
-            color=palette.accent if active else palette.rail_icon,
-        ),
+        content=content,
     )
 
 
@@ -94,12 +99,20 @@ def NavRail() -> ui.Container:
         buttons: list[ui.Control] = []
         for module in view_model.modules:
             active = view_model.is_module_active(module.id, location)
+            badge_count = (
+                view_model.chat_unread_total if module.id == ModuleId.CHAT else 0
+            )
             buttons.append(
                 _rail_button(
                     icon=resolve_icon(module.icon_filled if active else module.icon),
-                    tooltip=module.label,
+                    tooltip=(
+                        f"{module.label} · {badge_count} 条未读"
+                        if badge_count
+                        else module.label
+                    ),
                     active=active,
                     palette=palette,
+                    badge_count=badge_count,
                     on_click=lambda module_id=module.id: navigate(f"/{module_id}"),
                 )
             )

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from cstos.models import Module
+from cstos.models import Module, ModuleId
 from cstos.models.session import AuthSession
 from cstos.service import AuthService, WorkspaceService
 from cstos.viewmodel.base import ViewModel
@@ -26,6 +26,14 @@ class NavRailViewModel(ViewModel):
         self._session: AuthSession | None = auth.current_session()
         # 模块清单只在启动期写入，渲染期复用快照，避免每次导航都查库。
         self._modules: tuple[Module, ...] = workspace.list_modules()
+        self._chat_unread_total = workspace.unread_total(ModuleId.CHAT)
+        # 工作区写入（标未读 / 查看 / 隐藏 / 删除）后同步侧栏角标。
+        workspace.subscribe(self._on_workspace_changed)
+
+    @property
+    def chat_unread_total(self) -> int:
+        """聊天模块的未读消息总数；0 表示不显示角标。"""
+        return self._chat_unread_total
 
     @property
     def modules(self) -> tuple[Module, ...]:
@@ -43,11 +51,23 @@ class NavRailViewModel(ViewModel):
         return self._session.username if self._session else FALLBACK_USERNAME
 
     def refresh(self) -> None:
-        """重新读取登录态（登录 / 登出后调用）。"""
+        """重新读取登录态与聊天未读总数；有变化才通知视图。"""
         session = self._auth.current_session()
-        if session != self._session:
+        session_changed = session != self._session
+        if session_changed:
             self._session = session
+
+        total = self._workspace.unread_total(ModuleId.CHAT)
+        total_changed = total != self._chat_unread_total
+        if total_changed:
+            self._chat_unread_total = total
+
+        if session_changed or total_changed:
             self.notify()
+
+    def _on_workspace_changed(self) -> None:
+        """工作区条目变更后重算角标（由服务通知触发）。"""
+        self.refresh()
 
     @staticmethod
     def is_module_active(module_id: str, location: str) -> bool:

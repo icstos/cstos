@@ -21,12 +21,21 @@ logger = logging.getLogger(__name__)
 _SQLITE_PREFIX = "sqlite:///"
 
 # 为既有 Item 表补齐后加的列。先查表结构再补缺失列，避免每次启动
-# 都执行三条必然失败的 ALTER TABLE 并吞掉异常。
+# 都执行必然失败的 ALTER TABLE 并吞掉异常。
 _ITEM_COLUMNS: tuple[tuple[str, str], ...] = (
     ("is_unread", "BOOLEAN DEFAULT FALSE"),
+    ("unread_count", "INTEGER DEFAULT 0"),
     ("is_pinned", "BOOLEAN DEFAULT FALSE"),
     ("is_hidden", "BOOLEAN DEFAULT FALSE"),
 )
+
+# 旧库和新种子数据可能只有 is_unread 而没有计数；启动时补一条，
+# 让角标有数字可显示。条件带 unread_count = 0，故不会覆盖已有的计数。
+_BACKFILL_UNREAD_COUNT = """
+    UPDATE item
+    SET unread_count = 1
+    WHERE is_unread = 1 AND COALESCE(unread_count, 0) = 0
+"""
 
 
 class SqliteDatabase:
@@ -78,11 +87,12 @@ class SqliteDatabase:
             session.commit()
 
     def _migrate_item_columns(self) -> None:
-        """为既有 Item 表补齐后加的布尔列（幂等）。
+        """为既有 Item 表补齐后加的列并回填未读计数（幂等）。
 
         一次性读取 ``PRAGMA table_info(item)`` 得到现有列，只对缺失列执行
         ``ALTER TABLE``。相比「先执行再吞异常」更省启动时间，也不会把
-        预期内的错误混进日志。
+        预期内的错误混进日志。最后把只有 ``is_unread`` 的旧记录补成 1 条，
+        已有计数不被覆盖。
         """
         with self.engine.connect() as connection:
             existing = {
@@ -96,6 +106,10 @@ class SqliteDatabase:
                     text(f"ALTER TABLE item ADD COLUMN {name} {definition}")
                 )
                 added.append(name)
-            if added:
+            backfilled = connection.execute(
+                text(_BACKFILL_UNREAD_COUNT)
+            ).rowcount or 0
+            if added or backfilled:
                 connection.commit()
+            if added:
                 logger.info("item 表已补齐列: %s", ", ".join(added))

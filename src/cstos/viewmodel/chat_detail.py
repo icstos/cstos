@@ -43,18 +43,27 @@ class ChatDetailViewModel(ViewModel):
         return self._item is None
 
     def load(self, item_id: str) -> None:
-        """加载指定会话。
+        """加载指定会话，并把它标记为已读。
 
-        条目 ID 未变化时不重复查库，避免每次重渲染都产生查询。
+        条目 ID 未变化且已读时不重复查库，避免每次重渲染都产生查询；
+        仍在未读状态时会清掉计数（例如右键刚标为未读后立即打开）。
 
         Args:
             item_id: 会话条目 ID。
         """
-        if item_id == self._item_id and self._item is not None:
+        if (
+            item_id == self._item_id
+            and self._item is not None
+            and not self._item.unread_badge_count
+        ):
             return
 
         self._item_id = item_id
         self._item = self._workspace.get_item(item_id)
+        if self._item is not None and self._item.unread_badge_count:
+            # 直接经路由进入（自动选中、登录跳转、搜索结果）也算已查看。
+            self._workspace.mark_read(item_id)
+            self._item = self._workspace.get_item(item_id)
         self._messages = self._workspace.list_messages(item_id) if self._item else []
         self._draft = ""
         self.notify()

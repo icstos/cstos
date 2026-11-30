@@ -72,7 +72,12 @@ AVATAR_CORNER_RATIO = 0.22
 LIST_HEADER_HEIGHT = 56
 SEARCH_HEIGHT = 34
 SEARCH_RADIUS = 8
-UNREAD_DOT = 6
+UNREAD_BADGE_MAX = 99
+"""未读角标的最大显示数；再多也只显示 ``99+``。"""
+UNREAD_BADGE_SIZE = 18
+UNREAD_BADGE_FONT = FONT_CAPTION - 1
+UNREAD_BADGE_OFFSET = -4
+"""角标探出头像边界的像素数（负值，右上角）。"""
 PIN_ICON = 12
 DIVIDER_GRAB = 5
 
@@ -160,6 +165,23 @@ def avatar_radius(size: int) -> float:
     return max(1.0, size * AVATAR_CORNER_RATIO)
 
 
+def unread_badge_text(count: int) -> str:
+    """未读角标文案：无未读返回空串，1~99 原样，超过 99 显示 ``99+``。
+
+    Args:
+        count: 未读条数。
+
+    Returns:
+        可直接放进角标 ``Text`` 的文案。
+    """
+    if count <= 0:
+        return ""
+    number = int(count)
+    if number > UNREAD_BADGE_MAX:
+        return f"{UNREAD_BADGE_MAX}+"
+    return str(number)
+
+
 @dataclass(frozen=True, slots=True)
 class Palette:
     """当前配色派生出的语义色板。
@@ -225,6 +247,12 @@ class Palette:
     danger: str
     """危险语义色（删除、错误提示、退出登录）。"""
 
+    unread: str
+    """未读角标实底（微信式红底，随明暗主题切换）。"""
+
+    on_unread: str
+    """未读角标实底上的文字色。"""
+
     success: str
     """成功语义色（改密成功等）。"""
 
@@ -260,6 +288,8 @@ class Palette:
             bubble=colors.chat_self_bg,
             bubble_border=colors.chat_self_border,
             danger=ui.semantic_text("danger"),
+            unread=ui.semantic("danger"),
+            on_unread=ui.on_semantic("danger"),
             success=ui.semantic_text("success"),
             hover=ui.overlay(0.05),
         )
@@ -309,7 +339,10 @@ __all__ = [
     "SETTINGS_MAX_WIDTH",
     "SM",
     "TITLE_BAR_HEIGHT",
-    "UNREAD_DOT",
+    "UNREAD_BADGE_FONT",
+    "UNREAD_BADGE_MAX",
+    "UNREAD_BADGE_OFFSET",
+    "UNREAD_BADGE_SIZE",
     "WINDOW_BUTTON_WIDTH",
     "WINDOW_CLOSE_ICON_SIZE",
     "WINDOW_ICON_SIZE",
@@ -322,4 +355,5 @@ __all__ = [
     "avatar_radius",
     "is_light",
     "readable_on",
+    "unread_badge_text",
 ]

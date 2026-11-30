@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from sqlalchemy import case, func
 from sqlmodel import select
 
 from cstos.infra.database import SqliteDatabase
@@ -46,6 +47,23 @@ class SqlWorkspaceRepository:
                     .order_by(Item.is_pinned.desc(), Item.id)
                 ).all()
             )
+
+    def unread_total(self, module_id: str) -> int:
+        """按模块汇总未读条数。
+
+        只看未隐藏且标了未读的条目；计数为 0 的旧记录按 1 条算，
+        与 :attr:`~models.entities.Item.unread_badge_count` 的展示规则一致。
+        """
+        per_item = case((Item.unread_count > 0, Item.unread_count), else_=1)
+        with self._database.session() as session:
+            value = session.exec(
+                select(func.coalesce(func.sum(per_item), 0)).where(
+                    Item.module_id == module_id,
+                    Item.is_unread == True,
+                    Item.is_hidden == False,
+                )
+            ).one()
+        return int(value or 0)
 
     def get_item(self, item_id: str) -> Item | None:
         """按 ID 取条目。"""

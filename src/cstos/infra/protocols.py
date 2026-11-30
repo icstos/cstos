@@ -69,6 +69,10 @@ class WorkspaceRepository(Protocol):
         """返回模块下未隐藏的条目，置顶优先。"""
         ...
 
+    def unread_total(self, module_id: str) -> int:
+        """返回模块下未读消息总数（侧栏角标用）。"""
+        ...
+
     def get_item(self, item_id: str) -> Item | None:
         """按 ID 取单个条目。"""
         ...

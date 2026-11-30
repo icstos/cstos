@@ -61,11 +61,19 @@ def ChatDetail() -> ui.Control:
         聊天详情面板。
     """
     palette = use_palette()
-    view_model = use_view_model(use_container().chat_detail)
+    container = use_container()
+    view_model = use_view_model(container.chat_detail)
 
     params = ui.use_route_params()
     item_id = params.get("item_id", "")
-    ui.use_effect(lambda: view_model.load(item_id), dependencies=[item_id])
+
+    def load(item_id: str) -> None:
+        """打开会话后同步列表角标（直接经路由进入时也要清未读）。"""
+        view_model.load(item_id)
+        if item_id:
+            container.list_panel.refresh()
+
+    ui.use_effect(lambda: load(item_id), dependencies=[item_id])
 
     item = view_model.item
     if item is None:
