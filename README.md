@@ -1,6 +1,6 @@
 # CSTOS
 
-Enterprise collaboration desktop application built on **cs-ui**, a local declarative UI library that wraps Flet 1.x. Ships chat, contacts, email, project management, and to-do modules.
+Enterprise collaboration desktop application built on **cs-ui**, a local declarative UI library that wraps Flet 1.x. Ships chat, contacts, email, project management, and task management modules.
 
 ## Features
 
@@ -8,7 +8,7 @@ Enterprise collaboration desktop application built on **cs-ui**, a local declara
 - **Contacts**: Department and contact browsing
 - **Email**: Email list and detail viewing
 - **Project Management**: Imports the [cs-project-management](projects/cs-project-management) root component directly into the host tree, sharing host theme, logging and shortcuts
-- **To-Do**: Imports the [cs-todo](projects/cs-todo) root component directly into the host tree, sharing host theme and shortcuts; tasks keep using their own database
+- **Task Management**: Imports the [cs-todo](projects/cs-todo) root component directly into the host tree, sharing host theme and shortcuts; tasks keep using their own database
 - **Theme Customization**: Customizable accent color, sidebar color, background, and more
 - **Frameless Window**: Custom title bar with drag, double-click maximize, minimize/maximize/close, and eight-direction edge resizing
 - **Responsive Layout**: List panel width can be freely adjusted by dragging
@@ -99,7 +99,7 @@ cstos/
 │           ├── title_bar.py  # 自有标题栏（无边框窗口）
 │           ├── nav_rail.py  # 侧边导航栏
 │           ├── project_management.py  # Project page rendering cs-pm root component
-│           ├── todo.py  # To-do page rendering cs-todo root component
+│           ├── todo.py  # Task management page rendering cs-todo root component
 │           ├── workspace.py  # 列表 + 详情双栏布局
 │           ├── list_panel.py  # 列表、搜索、右键菜单、拖动调宽
 │           ├── detail_chat.py  # 消息气泡 + 输入栏
@@ -278,7 +278,7 @@ External apps are integrated **directly into the host tree**:
 4. When the child's semantic colors are evaluated at import time, defer the first
    factory call until the host theme is configured.
 
-Both project management and to-do follow this path. Data stays in each project's
+Both project management and task management follow this path. Data stays in each project's
 own database. Existing databases pick up new module records automatically.
 
 ### Customizing Theme

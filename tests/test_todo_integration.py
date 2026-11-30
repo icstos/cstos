@@ -1,4 +1,4 @@
-"""待办事项直接集成的可复算契约。
+"""任务管理直接集成的可复算契约。
 
 覆盖三件事：工厂确实产出活的 cs-todo 视图模型、容器只暴露工厂而不是
 ``FletApp`` 地址、键盘回调链式共存不互相覆盖。
@@ -29,7 +29,7 @@ def test_factory_builds_live_view_model() -> None:
 
 
 def test_container_exposes_factory_not_socket_channel(container) -> None:
-    """容器只下发装配工厂；待办事项不再需要 URL 与启动器。"""
+    """容器只下发装配工厂；任务管理不再需要 URL 与启动器。"""
     assert callable(container.build_todo_view_model)
     assert not hasattr(container, "todo_url")
     assert not hasattr(container, "launch_todo")

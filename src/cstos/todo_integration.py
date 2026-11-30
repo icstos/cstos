@@ -1,6 +1,6 @@
 """cs-todo 的直接集成：路径引导与视图模型装配。
 
-待办事项不再经过 socket server 与 ``ui.FletApp``：这里按 cs-todo 自己的
+任务管理不再经过 socket server 与 ``ui.FletApp``：这里按 cs-todo 自己的
 ``src`` 布局把包加入导入路径，再用它公开的装配函数造一份视图模型，交给
 cstos 的视图直接渲染。数据仍落在 cs-todo 自己的 ``cs_todo.db``，宿主不接触
 它的业务层。
@@ -34,7 +34,7 @@ def ensure_todo_importable() -> None:
 
 
 def build_todo_view_model() -> TodoViewModel:
-    """构建一份待办视图模型；具体实现由 cs-todo 自己决定。"""
+    """构建一份任务视图模型；具体实现由 cs-todo 自己决定。"""
     ensure_todo_importable()
     from cs_todo.bootstrap import build_view_model
 

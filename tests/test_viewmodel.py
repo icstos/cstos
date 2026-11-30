@@ -52,6 +52,36 @@ def test_legacy_database_gains_project_module(tmp_path) -> None:
     assert ids.count(ModuleId.PROJECT_MANAGEMENT) == 1
 
 
+def test_legacy_database_renames_todo_module(tmp_path) -> None:
+    """既有库里的旧名"待办事项"迁移为"任务管理"，且重复执行幂等。"""
+    database = SqliteDatabase(f"sqlite:///{tmp_path / 'rename.db'}")
+    SQLModel.metadata.create_all(database.engine)
+    with database.session() as session:
+        seed_catalog(session)
+        legacy = session.get(Module, ModuleId.TODO)
+        assert legacy is not None
+        legacy.label = "待办事项"
+        session.commit()
+
+    ensure_modules(database)
+    ensure_modules(database)
+
+    with database.session() as session:
+        renamed = session.get(Module, ModuleId.TODO)
+        assert renamed is not None
+        assert renamed.label == "任务管理"
+        assert renamed.sort_order == 4
+
+
+def test_custom_module_label_is_preserved(tmp_path) -> None:
+    """用户自定义过名称时不覆盖，迁移只认精确的历史旧名。"""
+    from cstos.infra.seed import rename_label
+
+    assert rename_label(ModuleId.TODO, "待办事项", "任务管理") == "任务管理"
+    assert rename_label(ModuleId.TODO, "我的清单", "任务管理") == "我的清单"
+    assert rename_label(ModuleId.CHAT, "待办事项", "聊天") == "待办事项"
+
+
 # ── 未读计数 ────────────────────────────────────────────────
 
 

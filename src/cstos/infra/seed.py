@@ -21,6 +21,30 @@ DEFAULT_PASSWORD = "123456"
 """默认账号密码。"""
 
 
+LEGACY_LABELS: dict[str, str] = {
+    ModuleId.TODO: "待办事项",
+}
+"""内置模块的历史显示名 → 当前显示名的来源，用于既有库改名迁移。
+
+只包含确实改过名的模块；键是模块 ID，值是**旧的** label。
+用户若自定义过名称（不匹配旧值），迁移不会覆盖。
+"""
+
+
+def rename_label(module_id: str, current: str, canonical: str) -> str:
+    """返回模块应显示的 label：旧名迁移到新名，其余原样保留。
+
+    Args:
+        module_id: 模块 ID（如 :attr:`ModuleId.TODO`）。
+        current: 数据库中当前的 label。
+        canonical: 种子里定义的标准 label。
+
+    Returns:
+        需要显示的名称。仅当 ``current`` 恰好等于历史旧名时才迁移。
+    """
+    return canonical if LEGACY_LABELS.get(module_id) == current else current
+
+
 def _modules() -> list[Module]:
     """内置功能模块。"""
     return [
@@ -54,7 +78,7 @@ def _modules() -> list[Module]:
         ),
         Module(
             id=ModuleId.TODO,
-            label="待办事项",
+            label="任务管理",
             icon="CHECK_CIRCLE_OUTLINE",
             icon_filled="CHECK_CIRCLE",
             sort_order=4,
@@ -218,16 +242,24 @@ def seed_catalog(session: Session) -> None:
 
 
 def ensure_modules(database: SqliteDatabase) -> None:
-    """补齐缺失的内置模块（幂等）。
+    """补齐缺失的内置模块，并迁移改过名的显示名（幂等）。
 
     种子数据只在空库执行；新增模块时既有数据库不会自动出现图标。
-    这里按 ID 补齐，且**只插入缺失项**，不覆盖用户已有的排序或名称。
+    这里按 ID 补齐**只插入缺失项**，不覆盖用户已有的排序；名称仅在
+    命中 :data:`LEGACY_LABELS` 的历史旧名时迁移到种子新名，用户自定义
+    的名称原样保留。
     """
     with database.session() as session:
         for module in _modules():
-            if session.exec(select(Module).where(Module.id == module.id)).first():
+            existing = session.exec(
+                select(Module).where(Module.id == module.id)
+            ).first()
+            if existing is None:
+                session.add(module)
                 continue
-            session.add(module)
+            updated = rename_label(module.id, existing.label, module.label)
+            if updated != existing.label:
+                existing.label = updated
         session.commit()
 
 

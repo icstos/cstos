@@ -1,4 +1,4 @@
-"""待办事项视图：把 cs-todo 的根组件直接挂进 cstos 的路由内容区。
+"""任务管理视图：把 cs-todo 的根组件直接挂进 cstos 的路由内容区。
 
 不再经过 socket server 与 ``ui.FletApp``：视图只做两件事——从容器拿到工厂造一份
 视图模型，然后渲染 cs-todo 的 ``App``。视图模型在首次渲染时创建，此时宿主的
@@ -16,7 +16,7 @@ from cstos.view.contexts import use_container
 
 @ui.component
 def TodoView() -> ui.Control:
-    """直接集成的待办事项页。
+    """直接集成的任务管理页。
 
     Returns:
         cs-todo 根组件；它自身 ``expand=True``，填满路由内容区。

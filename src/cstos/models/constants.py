@@ -22,7 +22,7 @@ PROJECT_MANAGEMENT_ROUTE = "/project-management"
 """项目管理模块路由，直接渲染 cs-pm 根组件。"""
 
 TODO_ROUTE = "/todo"
-"""待办事项模块路由，直接渲染 cs-todo 根组件。"""
+"""任务管理模块路由，直接渲染 cs-todo 根组件。"""
 
 LOGIN_ROUTE = "/login"
 REGISTER_ROUTE = "/register"
