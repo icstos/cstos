@@ -5,7 +5,7 @@
 * ``/login``、``/register`` —— 独立全屏页（无外壳）；
 * 其余路由挂在外壳下：``/`` 重定向、``/settings`` 设置页、
   ``chat`` / ``contacts`` / ``email`` 三个工作区，以及 ``/project-management``
-  （``FletApp`` 独立会话）与 ``/todo``（cs-todo 根组件直接渲染）；
+  与 ``/todo``（两个子程序根组件直接渲染）；
 * 未匹配路由回落到根重定向。
 
 根视图用 ``Router(manage_views=False)`` + ``page.render`` 的「根视图模式」：

@@ -53,6 +53,13 @@ class _FakeSession:
         return None
 
 
+class _FakeServiceRegistry:
+    """最小服务注册表：Clipboard / FileDialog 构造时会自行注册。"""
+
+    def register_service(self, service: object) -> None:
+        return None
+
+
 class FakePage:
     """最小 Page 替身，供组件渲染期读取路由、窗口、弹窗等属性。"""
 
@@ -69,7 +76,7 @@ class FakePage:
         self.views: list[object] = []
         self._dialogs = _Dialogs()
         self._overlay: list[ft.Control] = []
-        self._services: dict[str, object] = {}
+        self._services = _FakeServiceRegistry()
         self._values: dict[str, object] = {}
 
     def update(self) -> None:
@@ -263,4 +270,21 @@ def test_todo_guest_app_renders_in_host(container) -> None:
     from cs_todo.view.app import App as TodoApp
 
     rendered = render(container, TodoApp, vm=container.build_todo_view_model())
+    assert rendered is not None
+
+
+def test_project_management_guest_app_renders_in_host(container) -> None:
+    """直接集成的 cs-pm 根组件在宿主渲染上下文中可完整执行。"""
+    from cstos.project_management_integration import (
+        ensure_project_management_importable,
+    )
+
+    ensure_project_management_importable()
+    from cs_pm.view.app import App as ProjectApp
+
+    rendered = render(
+        container,
+        ProjectApp,
+        vm=container.build_project_management_view_model(),
+    )
     assert rendered is not None

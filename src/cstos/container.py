@@ -9,12 +9,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from cstos.embedded_apps import ProjectManagementServer, free_local_port
 from cstos.infra import (
     JsonSessionStore,
     Pbkdf2PasswordHasher,
@@ -24,6 +23,7 @@ from cstos.infra import (
     TomlSettingsStore,
     initialize_database,
 )
+from cstos.project_management_integration import build_project_management_view_model
 from cstos.service import AuthService, SettingsService, WorkspaceService
 from cstos.todo_integration import build_todo_view_model
 from cstos.viewmodel import (
@@ -41,6 +41,7 @@ from cstos.viewmodel import (
 )
 
 if TYPE_CHECKING:
+    from cs_pm.viewmodel.app_vm import AppViewModel
     from cs_todo.viewmodel.ports import TodoViewModel
 
 
@@ -67,9 +68,8 @@ class AppContainer:
     change_password: ChangePasswordViewModel
     settings: SettingsViewModel
 
-    # 项目管理走 socket 会话；待办事项已在进程内直接集成，只注入装配工厂。
-    project_management_url: str
-    launch_project_management: Callable[[], Awaitable[None]]
+    # 两个子程序都已在进程内直接集成，只注入各自的装配工厂。
+    build_project_management_view_model: Callable[[], AppViewModel]
     build_todo_view_model: Callable[[], TodoViewModel]
 
 
@@ -103,10 +103,6 @@ def build_container(
     # ── 视图模型 ────────────────────────────────────────────
     theme = ThemeState(settings_service)
 
-    # ── 子应用 ──────────────────────────────────────────────
-    # 项目管理需要独立会话；待办直接渲染 cs-todo 组件，不占端口。
-    project_server = ProjectManagementServer(free_local_port())
-
     return AppContainer(
         settings_service=settings_service,
         workspace_service=workspace_service,
@@ -122,7 +118,6 @@ def build_container(
         register=RegisterViewModel(auth_service, workspace_service),
         change_password=ChangePasswordViewModel(auth_service),
         settings=SettingsViewModel(settings_service, theme, auth_service),
-        project_management_url=project_server.url,
-        launch_project_management=project_server.start,
+        build_project_management_view_model=build_project_management_view_model,
         build_todo_view_model=build_todo_view_model,
     )
