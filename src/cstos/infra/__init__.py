@@ -10,8 +10,13 @@ from __future__ import annotations
 from cstos.infra.auth_store import DEFAULT_SESSION_PATH, JsonSessionStore
 from cstos.infra.config_store import DEFAULT_CONFIG_PATH, TomlSettingsStore
 from cstos.infra.database import SqliteDatabase
+from cstos.infra.ffmpeg import FFMPEG_ENV, FfmpegConverter
+from cstos.infra.ffprobe import FFPROBE_ENV, FfprobeReader
 from cstos.infra.password_hasher import Pbkdf2PasswordHasher
 from cstos.infra.protocols import (
+    CommandResult,
+    MediaConverter,
+    MediaProbe,
     PasswordHasher,
     SessionStore,
     SettingsStore,
@@ -33,7 +38,14 @@ __all__ = [
     "DEFAULT_PASSWORD",
     "DEFAULT_SESSION_PATH",
     "DEFAULT_USERNAME",
+    "FFMPEG_ENV",
+    "FFPROBE_ENV",
+    "CommandResult",
+    "FfmpegConverter",
+    "FfprobeReader",
     "JsonSessionStore",
+    "MediaConverter",
+    "MediaProbe",
     "PasswordHasher",
     "Pbkdf2PasswordHasher",
     "SessionStore",

@@ -8,6 +8,8 @@ JSON 或任何具体技术实现；具体实现位于同包的各个 ``*_store``
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from cstos.models import AppSettings, Item, Message, Module, User
@@ -115,4 +117,77 @@ class UserRepository(Protocol):
 
     def update_password_hash(self, user_id: int, password_hash: str) -> None:
         """更新指定用户的密码哈希。"""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class CommandResult:
+    """外部命令行程序的一次执行结果。
+
+    Attributes:
+        returncode: 进程退出码；0 表示成功。
+        stderr: 标准错误输出（已解码文本），失败原因通常在这里。
+        stdout: 标准输出（已解码文本）；只有需要解析结果的探测类程序（如 ffprobe）
+            才会填充。
+    """
+
+    returncode: int
+    stderr: str = ""
+    stdout: str = ""
+
+    @property
+    def ok(self) -> bool:
+        """是否成功退出。"""
+        return self.returncode == 0
+
+
+class MediaConverter(Protocol):
+    """本地媒体处理命令行程序（FFmpeg）的调用接口。
+
+    业务层只依赖本协议：参数怎么拼是业务规则，怎么起进程、怎么回收输出
+    是基础设施细节。
+    """
+
+    @property
+    def executable(self) -> str | None:
+        """可执行文件路径；本机未安装时返回 ``None``。"""
+        ...
+
+    async def run(self, arguments: Sequence[str]) -> CommandResult:
+        """以给定参数异步执行一次转换。
+
+        取消（``asyncio.CancelledError``）时必须先终止子进程再把取消向上传播。
+
+        Args:
+            arguments: 不含可执行文件的完整参数列表。
+
+        Returns:
+            退出码与标准错误输出。
+        """
+        ...
+
+
+class MediaProbe(Protocol):
+    """本地媒体元数据探测程序（ffprobe）的调用接口。
+
+    与 :class:`MediaConverter` 同形的窄接口：业务层负责拼参数、解析结果，
+    基础设施负责找到程序并收回输出。
+    """
+
+    @property
+    def executable(self) -> str | None:
+        """可执行文件路径；本机未安装时返回 ``None``。"""
+        ...
+
+    async def run(self, arguments: Sequence[str]) -> CommandResult:
+        """以给定参数异步执行一次探测。
+
+        取消（``asyncio.CancelledError``）时必须先终止子进程再把取消向上传播。
+
+        Args:
+            arguments: 不含可执行文件的完整参数列表。
+
+        Returns:
+            退出码、标准错误输出与标准输出（JSON 文本等）。
+        """
         ...

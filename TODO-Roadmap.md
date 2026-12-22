@@ -1,6 +1,3 @@
-
-
-
 ## 技术约束
 
 - **UI 库 cs-ui（`import ui`）**，底层 Flet `>=1.0.5,<2`，Python `>=3.12`。
@@ -23,6 +20,7 @@
 
 依赖**单向**：`view -> viewmodel -> service -> infra`，所有层可依赖 `models`。
 目录即分层：
+
 - `models/` 无逻辑、无 IO，不依赖任何其它层。包括实体、枚举、常量、路由值对象、Observable等
 - `infra/` 通过 `infra/protocols.py` 暴露 `Protocol`；实现放在各 `*_store` /
   `*_repository` 模块。
@@ -86,3 +84,4 @@ ruff check .
 按钮/图标/头像/设置键应同比收缩。外层 Column 必须设
 `horizontal_alignment=CENTER`，否则子列会左对齐而非栏内居中。
 `Container.width` 是内容宽度，水平 padding 会额外撑大占位。
+

@@ -22,6 +22,7 @@ class ModuleId(StrEnum):
     EMAIL = "email"
     PROJECT_MANAGEMENT = "project-management"
     TODO = "todo"
+    TOOLS = "tools"
 
 
 class MessageRole(StrEnum):

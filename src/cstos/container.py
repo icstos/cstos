@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cstos.infra import (
+    FfmpegConverter,
+    FfprobeReader,
     JsonSessionStore,
     Pbkdf2PasswordHasher,
     SqliteDatabase,
@@ -24,9 +26,17 @@ from cstos.infra import (
     initialize_database,
 )
 from cstos.project_management_integration import build_project_management_view_model
-from cstos.service import AuthService, SettingsService, WorkspaceService
+from cstos.service import (
+    AudioConversionService,
+    AudioRenameService,
+    AuthService,
+    SettingsService,
+    WorkspaceService,
+)
 from cstos.todo_integration import build_todo_view_model
 from cstos.viewmodel import (
+    AudioConversionViewModel,
+    AudioRenameViewModel,
     ChangePasswordViewModel,
     ChatDetailViewModel,
     GenericDetailViewModel,
@@ -67,6 +77,8 @@ class AppContainer:
     register: RegisterViewModel
     change_password: ChangePasswordViewModel
     settings: SettingsViewModel
+    audio_conversion: AudioConversionViewModel
+    audio_rename: AudioRenameViewModel
 
     # 两个子程序都已在进程内直接集成，只注入各自的装配工厂。
     build_project_management_view_model: Callable[[], AppViewModel]
@@ -99,6 +111,8 @@ def build_container(
     auth_service = AuthService(
         SqlUserRepository(database), hasher, JsonSessionStore(session_path)
     )
+    audio_conversion_service = AudioConversionService(FfmpegConverter())
+    audio_rename_service = AudioRenameService(FfprobeReader())
 
     # ── 视图模型 ────────────────────────────────────────────
     theme = ThemeState(settings_service)
@@ -118,6 +132,8 @@ def build_container(
         register=RegisterViewModel(auth_service, workspace_service),
         change_password=ChangePasswordViewModel(auth_service),
         settings=SettingsViewModel(settings_service, theme, auth_service),
+        audio_conversion=AudioConversionViewModel(audio_conversion_service),
+        audio_rename=AudioRenameViewModel(audio_rename_service),
         build_project_management_view_model=build_project_management_view_model,
         build_todo_view_model=build_todo_view_model,
     )

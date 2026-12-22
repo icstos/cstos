@@ -41,6 +41,7 @@ def form_field(
     autofocus: bool = False,
     on_submit: Callable[[], None] | None = None,
     borderless: bool = False,
+    disabled: bool = False,
 ) -> ui.TextField:
     """构建表单输入框。
 
@@ -58,6 +59,7 @@ def form_field(
         autofocus: 挂载后是否自动聚焦。
         on_submit: 回车提交回调。
         borderless: 无描边（搜索 / 消息这类「填充式」输入）。
+        disabled: 是否禁用（如转换进行中禁止修改参数）。
 
     Returns:
         配置好的输入框。
@@ -69,6 +71,7 @@ def form_field(
         width=width,
         height=height,
         expand=expand or None,
+        disabled=disabled,
         password=password,
         can_reveal_password=password,
         prefix_icon=prefix_icon,

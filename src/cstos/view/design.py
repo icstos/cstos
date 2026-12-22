@@ -97,6 +97,12 @@ AUTH_CARD_PADDING = ui.SPACE["10"]  # 40
 SEARCH_DIALOG_WIDTH = 560
 SEARCH_DIALOG_HEIGHT = 400
 
+# ── 工具模块 ────────────────────────────────────
+TOOL_NAV_WIDTH = 216
+"""工具子功能栏（Menu）的栏宽。"""
+TOOL_CONTENT_MAX_WIDTH = 860
+"""工具页正文上限：表单卡片比设置页宽，容得下双列字段与命令行预览。"""
+
 _HEX_PATTERN = re.compile(r"^#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
 
@@ -339,6 +345,8 @@ __all__ = [
     "SETTINGS_MAX_WIDTH",
     "SM",
     "TITLE_BAR_HEIGHT",
+    "TOOL_CONTENT_MAX_WIDTH",
+    "TOOL_NAV_WIDTH",
     "UNREAD_BADGE_FONT",
     "UNREAD_BADGE_MAX",
     "UNREAD_BADGE_OFFSET",

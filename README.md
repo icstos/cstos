@@ -9,6 +9,7 @@ Enterprise collaboration desktop application built on **cs-ui**, a local declara
 - **Email**: Email list and detail viewing
 - **Project Management**: Imports the [cs-project-management](projects/cs-project-management) root component directly into the host tree, sharing host theme, logging and shortcuts
 - **Task Management**: Imports the [cs-todo](projects/cs-todo) root component directly into the host tree, sharing host theme and shortcuts; tasks keep using their own database
+- **Tools**: a Menu-based sub-navigation (overview / image / audio / video). Audio ships two tools. **Format Conversion** calls the local FFmpeg to batch-convert audio; the default preset targets FLAC → M4A (native AAC-LC / twoloop, VBR by default `-q:a 1.1` or switchable CBR 192 kbps, `-cutoff 20000`; cover always re-encoded to standard 4:2:0 baseline JPEG via `-pix_fmt yuvj420p` with `-q:v` 3–5 and scaled to max 1000px, marked as attached picture; `-map_metadata 0`, faststart; input/output paths always double-quoted in the displayed command line); after each file the output container is checked for real cover data (MP4 `covr` / MP3 `APIC` / FLAC `PICTURE`) and reported in the task note, runs asynchronously with per-file status, progress and cancellation. **File Rename** scans a folder recursively, reads `artist` / `title` tags via ffprobe (repairing GBK-as-Latin-1 mojibake) and proposes `artist-title.ext` names shown side by side with the current ones; every new name can be edited per row, conflicts (invalid name, duplicate target, existing file) are flagged and skipped; the summary chips above the list (total / pending / unchanged, plus done / failed / conflict when present) act as filters — clicking one shows only the rows of that state (the number on the chip is the row count), clicking it again or「显示全部」returns to the total view; and 「确认重命名」 applies the plan with a two-phase rename (temp name first, so swaps/chains work; failures roll back to the original name)
 - **Theme Customization**: Customizable accent color, sidebar color, background, and more
 - **Frameless Window**: Custom title bar with drag, double-click maximize, minimize/maximize/close, and eight-direction edge resizing
 - **Responsive Layout**: List panel width can be freely adjusted by dragging
@@ -77,6 +78,8 @@ cstos/
 │       ├── service/                  # 第 3 层：业务用例
 │       │   ├── auth_service.py  # 登录 / 注册 / 改密 / 登出
 │       │   ├── workspace_service.py  # 模块、条目、消息、搜索、置顶、隐藏、删除
+│       │   ├── audio_conversion.py  # 音频转换：FFmpeg 参数构造、输出路径、异步执行
+│       │   ├── audio_rename.py  # 音频重命名：命名规则、标签读取（含 GBK 乱码修复）、两阶段改名
 │       │   └── settings_service.py  # 配置读取 / 更新 / 持久化
 │       ├── viewmodel/                  # 第 4 层：纯 Python 界面状态
 │       │   ├── base.py  # ViewModel 基类 + RouteTarget 约定
@@ -88,6 +91,8 @@ cstos/
 │       │   ├── generic_detail.py  # 详情正文
 │       │   ├── search_overlay.py  # 开关、关键词、结果
 │       │   ├── settings.py  # 可编辑配色、保存 / 恢复 / 登出
+│       │   ├── audio_conversion.py  # 音频转换表单、转换计划与异步批处理
+│       │   ├── audio_rename.py  # 音频重命名：逐行改名项、状态判定、确认写入
 │       │   └── auth.py  # 登录 / 注册 / 改密表单
 │       └── view/                  # 第 5 层：声明式 ui 组件
 │           ├── design.py  # 视觉基线：几何令牌 + 语义色板 Palette
@@ -100,6 +105,9 @@ cstos/
 │           ├── nav_rail.py  # 侧边导航栏
 │           ├── project_management.py  # Project page rendering cs-pm root component
 │           ├── todo.py  # Task management page rendering cs-todo root component
+│           ├── tools.py  # Tools module: Menu sub-navigation + overview + placeholder page
+│           ├── audio_convert.py  # Audio › Format Conversion page (input, options, plan & results)
+│           ├── audio_rename.py  # Audio › File Rename page (folder scan, side-by-side compare, confirm)
 │           ├── workspace.py  # 列表 + 详情双栏布局
 │           ├── list_panel.py  # 列表、搜索、右键菜单、拖动调宽
 │           ├── detail_chat.py  # 消息气泡 + 输入栏
@@ -113,6 +121,8 @@ cstos/
 │   ├── test_architecture.py    # 强制校验上述分层规则
 │   ├── test_viewmodel.py       # 业务行为，无需启动 UI
 │   ├── test_view_smoke.py      # 离线渲染全部组件
+│   ├── test_audio_conversion.py  # Audio conversion: arguments, paths, service, view model
+│   ├── test_audio_rename.py  # Audio rename: naming rules, tags, two-phase rename, view model
 │   └── manual/                 # 真机窗口验证脚本
 ├── main.py                     # 应用入口（sys.path 引导）
 └── config.toml                 # 配置文件

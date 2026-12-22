@@ -83,6 +83,13 @@ def _modules() -> list[Module]:
             icon_filled="CHECK_CIRCLE",
             sort_order=4,
         ),
+        Module(
+            id=ModuleId.TOOLS,
+            label="工具",
+            icon="HANDYMAN_OUTLINED",
+            icon_filled="HANDYMAN",
+            sort_order=5,
+        ),
     ]
 
 

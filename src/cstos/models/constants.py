@@ -24,6 +24,9 @@ PROJECT_MANAGEMENT_ROUTE = "/project-management"
 TODO_ROUTE = "/todo"
 """任务管理模块路由，直接渲染 cs-todo 根组件。"""
 
+TOOLS_ROUTE = "/tools"
+"""工具模块路由；子工具位于 ``/tools/<tool_key>``。"""
+
 LOGIN_ROUTE = "/login"
 REGISTER_ROUTE = "/register"
 ROOT_ROUTE = "/"

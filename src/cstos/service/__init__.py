@@ -7,8 +7,16 @@
 
 from __future__ import annotations
 
+from cstos.service.audio_conversion import AudioConversionService
+from cstos.service.audio_rename import AudioRenameService
 from cstos.service.auth_service import AuthService
 from cstos.service.settings_service import SettingsService
 from cstos.service.workspace_service import WorkspaceService
 
-__all__ = ["AuthService", "SettingsService", "WorkspaceService"]
+__all__ = [
+    "AudioConversionService",
+    "AudioRenameService",
+    "AuthService",
+    "SettingsService",
+    "WorkspaceService",
+]

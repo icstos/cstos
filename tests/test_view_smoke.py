@@ -135,12 +135,15 @@ def render(container, fn, *args: Any, **kwargs: Any) -> object:
 def test_container_assembly(container) -> None:
     """容器装配后核心依赖齐备。"""
     assert container.theme.colors.accent
-    assert len(container.workspace_service.list_modules()) == 5
+    # 聊天 / 通讯录 / 邮箱 / 项目管理 / 任务管理 / 工具
+    assert len(container.workspace_service.list_modules()) == 6
 
 
 def test_all_components_render(container) -> None:
     """逐个渲染全部组件，任何异常都视为失败。"""
     from cstos.view.app import App, IndexRedirect, RootView
+    from cstos.view.audio_convert import AudioConvertView
+    from cstos.view.audio_rename import AudioRenameView
     from cstos.view.auth import ChangePasswordView, LoginView, RegisterView
     from cstos.view.detail_chat import ChatDetail
     from cstos.view.detail_generic import GenericDetail
@@ -152,6 +155,12 @@ def test_all_components_render(container) -> None:
     from cstos.view.shell import ShellLayout
     from cstos.view.title_bar import TitleBar
     from cstos.view.todo import TodoView
+    from cstos.view.tools import (
+        PlannedToolView,
+        ToolPageView,
+        ToolsOverviewView,
+        ToolsView,
+    )
     from cstos.view.widgets.avatar import avatar
     from cstos.view.widgets.detail_panel import detail_panel, empty_detail_panel
     from cstos.view.window import window_resize_edges
@@ -173,6 +182,12 @@ def test_all_components_render(container) -> None:
         ("NavRail", NavRail, (), {}),
         ("ProjectManagementView", ProjectManagementView, (), {}),
         ("TodoView", TodoView, (), {}),
+        ("ToolsView", ToolsView, (), {}),
+        ("ToolsOverviewView", ToolsOverviewView, (), {}),
+        ("ToolPageView", ToolPageView, (), {}),
+        ("PlannedToolView", PlannedToolView, (None,), {}),
+        ("AudioConvertView", AudioConvertView, (), {}),
+        ("AudioRenameView", AudioRenameView, (), {}),
         ("ListPanel", ListPanel, (), {}),
         ("WorkspaceLayout", WorkspaceLayout, (), {}),
         ("ChatDetail", ChatDetail, (), {}),
@@ -218,6 +233,94 @@ def test_chat_detail_without_item_renders_placeholder(container) -> None:
     from cstos.view.detail_chat import ChatDetail
 
     render(container, ChatDetail)
+
+
+def test_audio_rename_view_renders_every_row_state(container, tmp_path: Path) -> None:
+    """文件重命名页：待重命名 / 无改动 / 冲突 / 已重命名 / 失败 五种行与结果条都能渲染。"""
+    from cstos.models import RenameItem, RenameState
+    from cstos.view.audio_rename import AudioRenameView
+
+    vm = container.audio_rename
+    vm._folder = tmp_path
+    vm._items = [
+        RenameItem(
+            tmp_path / "0199.司南-冬眠.m4a",
+            "司南-冬眠.m4a",
+            "司南-冬眠(改).m4a",
+        ),
+        RenameItem(
+            tmp_path / "cover.flac", "cover.flac", "cover.flac", hint="缺少歌手或歌名标签"
+        ),
+        RenameItem(
+            tmp_path / "dup.m4a",
+            "x.m4a",
+            "x.m4a",
+            state=RenameState.CONFLICT,
+            note="目标文件已存在",
+        ),
+        RenameItem(
+            tmp_path / "old.m4a", "new.m4a", "new.m4a", state=RenameState.DONE
+        ),
+        RenameItem(
+            tmp_path / "bad.m4a",
+            "y.m4a",
+            "y.m4a",
+            state=RenameState.FAILED,
+            note="拒绝访问",
+        ),
+    ]
+    vm._report_text = "已重命名 1 个文件，失败 1 个（原因见对应行），可再次确认重试。"
+    vm._report_failed = True
+    render(container, AudioRenameView)
+
+    # 筛选：只看「待重命名」的行；以及筛选下没有匹配行的提示
+    vm.set_filter(RenameState.PENDING)
+    render(container, AudioRenameView)
+    vm.set_filter(RenameState.UNCHANGED)
+    render(container, AudioRenameView)
+    vm.set_filter(None)
+
+    vm._items = []  # 空列表分支
+    vm._report_text = ""
+    vm._report_failed = False
+    render(container, AudioRenameView)
+
+
+def test_audio_convert_view_renders_folder_and_result_states(
+    container, tmp_path: Path
+) -> None:
+    """格式转换页：文件夹输入、任务列表的各个状态分支都能渲染。"""
+    from cstos.models import InputMode, TaskState
+    from cstos.view.audio_convert import AudioConvertView
+
+    music = tmp_path / "music"
+    (music / "Album").mkdir(parents=True)
+    for name in ("01.flac", "02.flac", "03.flac"):
+        (music / "Album" / name).write_bytes(b"x" * 128)
+
+    vm = container.audio_conversion
+    vm.set_folder(music)
+    vm.set_output_dir(str(tmp_path / "converted"))
+    assert vm.input_mode is InputMode.FOLDER
+    assert vm.total_count == 3
+    render(container, AudioConvertView)
+
+    # 覆盖完成 / 失败 / 待转换 状态行与汇总文案
+    vm.set_overwrite(True)
+    tasks = vm.tasks
+    tasks[0].state, tasks[0].note = TaskState.DONE, "64 B，比源文件小 50%"
+    tasks[1].state, tasks[1].note = TaskState.FAILED, "Invalid data found"
+    render(container, AudioConvertView)
+
+    vm.set_input_mode(InputMode.FILES)  # 空文件列表分支
+    render(container, AudioConvertView)
+
+    # 取消「保存至输入文件夹」：自定义路径态与未指定路径态都能渲染
+    vm.set_files([music / "Album" / "01.flac"])
+    vm.set_save_to_input_folder(False)
+    render(container, AudioConvertView)
+    vm.set_save_to_input_folder(True)
+    render(container, AudioConvertView)
 
 
 def test_list_panel_empty_search_renders_hint(container) -> None:
@@ -288,3 +391,32 @@ def test_project_management_guest_app_renders_in_host(container) -> None:
         vm=container.build_project_management_view_model(),
     )
     assert rendered is not None
+
+def test_button_factories_accept_sync_and_async_zero_arg_callbacks(container) -> None:
+    """工厂按钮的点击回调统一为无参：同步与 async 函数都能被触发。
+
+    回归：视图里若把「需要 event 参数」的函数交给工厂，点击时会抛
+    ``TypeError: ... missing 1 required positional argument``。
+    """
+    import asyncio
+    import inspect
+
+    from cstos.view.design import Palette
+    from cstos.view.widgets.buttons import primary_button, secondary_button, text_button
+
+    palette = Palette.of(container.theme.colors)
+    seen: list[str] = []
+
+    def sync_handler() -> None:
+        seen.append("sync")
+
+    async def async_handler() -> None:
+        seen.append("async")
+
+    for factory in (primary_button, secondary_button, text_button):
+        factory(palette, "按钮", sync_handler).on_click(None)
+        coroutine = factory(palette, "按钮", async_handler).on_click(None)
+        assert inspect.isawaitable(coroutine)
+        asyncio.run(coroutine)
+        assert seen[-2:] == ["sync", "async"]
+    assert seen == ["sync", "async"] * 3

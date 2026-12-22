@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from cstos.viewmodel.audio_conversion import AudioConversionViewModel
+from cstos.viewmodel.audio_rename import AudioRenameViewModel
 from cstos.viewmodel.auth import (
     ChangePasswordViewModel,
     LoginViewModel,
@@ -22,6 +24,8 @@ from cstos.viewmodel.shell import ShellViewModel
 from cstos.viewmodel.theme import ThemeState
 
 __all__ = [
+    "AudioConversionViewModel",
+    "AudioRenameViewModel",
     "ChangePasswordViewModel",
     "ChatDetailViewModel",
     "GenericDetailViewModel",
