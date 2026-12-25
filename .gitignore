@@ -1,5 +1,6 @@
 .workbuddy
 projects/
+.loomy*
 # --- START: template .gitignore  ---
 # custom path
 output

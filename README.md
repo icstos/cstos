@@ -16,7 +16,7 @@ Enterprise collaboration desktop application built on **cs-ui**, a local declara
 
 ## Tech Stack
 
-- **UI library**: [cs-ui](projects/cs-ui) >= 0.1.1 (local package, built on Flet >= 1.0.5, < 2)
+- **UI library**: [cs-ui](projects/cs-ui) >= 1.2.0, < 1.3 (local package, built on Flet >= 1.2.0, < 1.3)
 - **Flet usage rule**: application code only does `import ui`; no `import flet` anywhere in the project
 - **Database**: SQLite + [SQLModel](https://sqlmodel.tiangolo.com/) >= 0.0.22
 - **Configuration**: TOML config file + dataclass typed loading

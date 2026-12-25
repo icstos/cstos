@@ -52,7 +52,7 @@ from cstos.view.design import (
     XS,
     Palette,
 )
-from cstos.view.hooks import use_navigate, use_palette
+from cstos.view.hooks import use_hover, use_navigate, use_palette
 from cstos.view.icons import resolve_icon
 from cstos.view.widgets.buttons import primary_button
 from cstos.view.widgets.cards import hairline, tag
@@ -201,7 +201,7 @@ def _entry_row(
     navigate: Callable[[str], None],
 ) -> ui.Control:
     """一览页里的工具行：已上线可点击进入，未上线显示「即将推出」。"""
-    hovered, set_hovered = ui.use_state(False)
+    hovered, on_hover = use_hover()
     available = entry.available
     accent = palette.accent if available else palette.muted
     trailing: ui.Control
@@ -228,7 +228,7 @@ def _entry_row(
         bgcolor=palette.hover if (hovered and available) else None,
         ink=available,
         on_click=(lambda _: navigate(tool_route(entry.key))) if available else None,
-        on_hover=(lambda event: set_hovered(event.data == "true")) if available else None,
+        on_hover=on_hover if available else None,
         content=ui.Row(
             [
                 ui.Container(

@@ -25,7 +25,7 @@ from cstos.view.design import (
     XS,
     Palette,
 )
-from cstos.view.hooks import use_navigate, use_theme, use_view_model
+from cstos.view.hooks import use_hover, use_navigate, use_theme, use_view_model
 from cstos.view.icons import resolve_icon
 from cstos.view.widgets.avatar import avatar, badge_overlay
 
@@ -44,7 +44,7 @@ def _rail_button(
     badge_count: int = 0,
 ) -> ui.Container:
     """导航栏按钮：悬停变亮、选中用实心强调色图标，可选未读数字角标。"""
-    hovered, set_hovered = ui.use_state(False)
+    hovered, on_hover = use_hover()
 
     if active:
         bgcolor = palette.rail_active
@@ -70,7 +70,7 @@ def _rail_button(
         ink=True,
         tooltip=tooltip,
         on_click=lambda _: on_click(),
-        on_hover=lambda event: set_hovered(event.data == "true"),
+        on_hover=on_hover,
         content=content,
     )
 

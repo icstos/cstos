@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-# flet 1.1.2 不会随 ``import flet`` 自动挂载这些子模块，需显式导入后
+# flet 1.2 不会随 ``import flet`` 自动挂载这些内部子模块，需显式导入后
 # 才能以 ``ft.components.component`` / ``ft.controls.base_page`` 访问。
 import flet.components.component
 import flet.controls.base_page  # noqa: F401

@@ -17,6 +17,40 @@ from cstos.view.design import Palette
 from cstos.viewmodel.theme import ThemeState
 
 
+def hover_entered(payload: object) -> bool:
+    """把 ``on_hover`` 的事件载荷归一成「是否进入」。
+
+    flet 1.2 的悬停载荷可能是布尔值，也可能是字符串 ``"true"`` / ``"false"``；
+    统一在这里归一，视图里不再各自比较字符串（cs-ui 1.2 同样收敛到 ``truthy``）。
+
+    Args:
+        payload: ``ui.ControlEvent.data``（或等价的原始载荷）。
+
+    Returns:
+        进入悬停区域返回 ``True``，离开返回 ``False``。
+    """
+    if isinstance(payload, bool):
+        return payload
+    return str(payload).strip().lower() in {"true", "1", "yes"}
+
+
+def use_hover() -> tuple[bool, Callable[[ui.ControlEvent], None]]:
+    """悬停状态 hook：返回当前是否悬停与可直接挂到 ``on_hover`` 的回调。
+
+    状态挂在组件本地，进入 / 离开只重绘当前组件，不会牵连整页；
+    载荷归一交给 :func:`hover_entered`，适配 flet 1.2 的布尔 / 字符串两种形态。
+
+    Returns:
+        ``(hovered, on_hover)``，回调签名与 ``Control.on_hover`` 一致。
+    """
+    hovered, set_hovered = ui.use_state(False)
+
+    def on_hover(event: ui.ControlEvent) -> None:
+        set_hovered(hover_entered(event.data))
+
+    return hovered, on_hover
+
+
 def use_view_model[T: Observable](view_model: T) -> T:
     """订阅视图模型并返回它。
 
@@ -76,4 +110,11 @@ def use_navigate() -> Callable[[str], None]:
     return navigate
 
 
-__all__ = ["use_navigate", "use_palette", "use_theme", "use_view_model"]
+__all__ = [
+    "hover_entered",
+    "use_hover",
+    "use_navigate",
+    "use_palette",
+    "use_theme",
+    "use_view_model",
+]

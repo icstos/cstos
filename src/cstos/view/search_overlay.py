@@ -26,7 +26,7 @@ from cstos.view.design import (
     XS,
     Palette,
 )
-from cstos.view.hooks import use_navigate, use_palette, use_view_model
+from cstos.view.hooks import use_hover, use_navigate, use_palette, use_view_model
 from cstos.view.widgets.avatar import avatar
 from cstos.view.widgets.fields import search_field
 
@@ -40,14 +40,14 @@ def _result_row(
     on_open: Callable[[Item], None],
 ) -> ui.Container:
     """单条搜索结果：悬停高亮、回车 / 单击跳转。"""
-    hovered, set_hovered = ui.use_state(False)
+    hovered, on_hover = use_hover()
     return ui.Container(
         ink=True,
         border_radius=RADIUS_LG,
         bgcolor=palette.hover if hovered else None,
         padding=ui.Padding.symmetric(horizontal=SM + XS, vertical=SM),
         on_click=lambda _: on_open(item),
-        on_hover=lambda event: set_hovered(event.data == "true"),
+        on_hover=on_hover,
         content=ui.Row(
             [
                 avatar(item.name, item.color, AVATAR_RESULT),

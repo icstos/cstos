@@ -1,9 +1,23 @@
 ## 技术约束
 
-- **UI 库 cs-ui（`import ui`）**，底层 Flet `>=1.0.5,<2`，Python `>=3.12`。
-  业务代码**不出现 `import flet`**（测试会扫描全项目强制校验），需要用到
+- **UI 库 cs-ui（`import ui`）**，依赖声明 `cs-ui>=1.2.0,<1.3`，底层 Flet `>=1.2.0,<1.3`，
+  Python `>=3.12`。业务代码**不出现 `import flet`**（测试会扫描全项目强制校验），需要用到
   Flet 原生控件时从 `ui` 拿同名符号。用 `ui.Button`（不是 `ElevatedButton`）、
   `ui.NoInputBorder()`（不是 `InputBorder.NONE`）。
+- **flet 1.2 / cs-ui 1.2 适配口径**（护栏见 `tests/test_flet12_compat.py`）：
+  - 键盘事件 `KeyboardEvent.key` 是 `ui.KeyboardKey` 枚举（成员与自己的字符串值相等），
+    快捷键判断按枚举成员写（如 `ui.KeyboardKey.F` / `ui.KeyboardKey.ESCAPE`），不要用小写字符串；
+  - `on_hover` 的 `event.data` 可能是布尔值也可能是 `"true"` 字符串，统一用
+    `view.hooks.use_hover()` / `hover_entered()` 归一，不在视图里直接 `== "true"`；
+  - `ui.SegmentedButton.selected` 是 `set[str]`：单选取 `next(iter(selected), None)`，
+    不按下标读；回调里读 `event.control.selected` 或 `event.data` 均可；
+  - 有状态组件（`Input` / `SelectBox` / `Switch` / `NumberInput` / `Menu` 等）必须 `use_ref`
+    固定实例后再调 `.ui()`，且 `.ui()` 只能在渲染上下文里调；
+  - 输入框边框只走 `border=ui.outline_input(...)` / `ui.NoInputBorder()`，
+    不再使用 flet 1.2 已弃用的 `TextField.border_radius` / `border_color` / `border_width` /
+    `focused_border_*` 与 `InputBorder.OUTLINE` 旧写法（1.3.0 删除）；
+  - 表单族组件内部走 `ft.use_page_size`，不调 `apply_responsive(page)` 也会随窗口跨档；
+    `use_responsive()` 仍需 `apply_responsive(page)`，当前项目未使用应用级响应式。
 - **样式必须显式给全**：`ui.Button` 的 `bgcolor` / `side` / `shape` 都有预设，
   自定义配色时要同时给 `bgcolor`、`overlay_color`、`side`、`shape`，
   否则会出现「白底白字」这类预设色回写的问题。
@@ -58,14 +72,15 @@
 改动后至少跑：
 
 ```bash
-pytest tests/                          # 36 项自动化
+pytest tests/                          # 全量自动化（含 test_flet12_compat.py）
 python tests/manual/startup_check.py   # 真机启动
 python tests/manual/render_check.py    # 截图 + 灰块检测
 ruff check .
 ```
 
 静态检查全绿**不等于**能跑：历史上有两个错误（`page.render` 上下文、
-`Container(spacing=...)`）只有真机启动才暴露。
+`Container(spacing=...)`）只有真机启动才暴露；`tests/test_flet12_compat.py`
+会把依赖下限、键盘事件枚举、悬停载荷归一与弃用边框写法的回流挡在提交之前。
 真机点击的坐标是**逻辑**坐标（物理像素 / DPI）。
 
 ## 真机点击坐标（tests/manual/）

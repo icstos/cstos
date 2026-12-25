@@ -24,6 +24,7 @@ from cstos.view.design import (
     WINDOW_RESIZE_EDGE,
     Palette,
 )
+from cstos.view.hooks import use_hover
 
 _CLOSE_HOVER_BG = "#E81123"
 """关闭按钮悬停底色：Windows 惯例，任何配色下都保持同一个警示红。"""
@@ -36,9 +37,9 @@ def apply_window_settings(
 ) -> None:
     """把窗口配置应用到页面。
 
-    Flet 1.x 中 ``page.padding`` / ``page.bgcolor`` 已不是 ``Page`` 的属性，
-    直接赋值不会报错但也不会生效；页面背景由根视图容器承载，
-    窗口底色则由 ``window.bgcolor`` 承担（避免拖动时露白）。
+    flet 1.x 中 ``page.padding`` / ``page.bgcolor`` 已不是 ``Page`` 的属性，
+    直接赋值不会报错但也不会生效，因此这里只配置窗口字段、不写无效赋值；
+    页面背景由根视图容器承载，窗口底色由 ``window.bgcolor`` 承担（避免拖动时露白）。
 
     Args:
         page: 页面对象。
@@ -46,7 +47,6 @@ def apply_window_settings(
         bgcolor: 窗口底色，通常取内容区背景色。
     """
     page.title = window.title
-    page.padding = ui.Padding.all(0)
     page.window.width = window.width
     page.window.height = window.height
     page.window.min_width = window.min_width
@@ -243,7 +243,7 @@ def _window_button(
     height: int,
 ) -> ui.Container:
     """单个窗口控制按钮（悬停反馈为组件本地状态）。"""
-    hovered, set_hovered = ui.use_state(False)
+    hovered, on_hover = use_hover()
     return ui.Container(
         width=WINDOW_BUTTON_WIDTH,
         height=height,
@@ -251,7 +251,7 @@ def _window_button(
         bgcolor=hover_bg if hovered and hover_bg else None,
         ink=False,
         on_click=lambda _: on_click(),
-        on_hover=lambda event: set_hovered(event.data == "true"),
+        on_hover=on_hover,
         content=ui.Icon(
             icon,
             size=icon_size,

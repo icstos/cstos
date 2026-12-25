@@ -22,7 +22,7 @@ from cstos.view.design import (
     XS,
     Palette,
 )
-from cstos.view.hooks import use_navigate, use_palette, use_view_model
+from cstos.view.hooks import use_hover, use_navigate, use_palette, use_view_model
 from cstos.view.widgets.avatar import avatar_with_unread
 from cstos.view.widgets.fields import search_field
 
@@ -111,7 +111,7 @@ def _list_row(
     on_action: Callable[[str, str], None],
 ) -> ui.ContextMenu:
     """单个列表条目：悬停高亮、选中竖条、未读角标、置顶图钉、右键菜单。"""
-    hovered, set_hovered = ui.use_state(False)
+    hovered, on_hover = use_hover()
     unread_count = item.unread_badge_count
 
     if selected:
@@ -146,7 +146,7 @@ def _list_row(
         padding=ui.Padding.only(left=10, right=14, top=10, bottom=10),
         ink=True,
         on_click=lambda _: on_open(),
-        on_hover=lambda event: set_hovered(event.data == "true"),
+        on_hover=on_hover,
         content=ui.Row(
             [
                 avatar_with_unread(
@@ -207,7 +207,7 @@ def _resize_handle(
     只有 5px 宽的可点区域、本身透明，靠面板自身的 1px 描边作视觉分隔；
     悬停时给出淡底，提示「这里可以拖」。
     """
-    hovered, set_hovered = ui.use_state(False)
+    hovered, on_hover = use_hover()
     return ui.GestureDetector(
         mouse_cursor=ui.MouseCursor.RESIZE_LEFT_RIGHT,
         drag_interval=8,
@@ -215,7 +215,7 @@ def _resize_handle(
         content=ui.Container(
             width=DIVIDER_GRAB,
             bgcolor=palette.hover if hovered else ui.Colors.TRANSPARENT,
-            on_hover=lambda event: set_hovered(event.data == "true"),
+            on_hover=on_hover,
         ),
     )
 
