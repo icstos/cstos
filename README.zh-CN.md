@@ -7,7 +7,7 @@
 - **聊天模块**：实时消息收发，支持气泡式聊天界面
 - **通讯录**：部门和联系人浏览
 - **邮箱**：邮件列表与详情查看
-- **项目管理**：直接导入 [cs-project-management](projects/cs-project-management) 的根组件到宿主组件树，共享宿主主题、日志与快捷键
+- **项目管理**：宿主内置模块，按五层架构完整实现：项目一览（本地 Git 仓库台账、探测远程/分支/变更）、版本管理（拉取、提交与推送、提交统计与 CSV 导出）、打包与设置（调用 `flet build`，旧产物自动移入历史版本，打包参数持久化）。与宿主同库同日志，不再依赖任何外部程序
 - **任务管理**：直接导入 [cs-todo](projects/cs-todo) 的根组件到宿主组件树，共享宿主主题与快捷键，任务数据沿用其自身数据库
 - **工具**：基于 Menu 的子功能栏（工具一览 / 图片 / 音频 / 视频）；音频 › 格式转换调用本机 FFmpeg 批量转换音频格式，默认面向 FLAC → M4A（原生 AAC-LC · twoloop，VBR 均衡 `-q:a 1.1`、可切换 CBR 192 kbps；保留封面与元数据、元数据前置），支持异步执行、进度与取消
 - **主题自定义**：支持自定义主题色、侧栏色、背景色等
@@ -53,10 +53,11 @@ cstos/
 │       ├── _paths.py            # 资源路径唯一出口
 │       ├── bootstrap.py         # 启动入口，暴露 run()
 │       ├── container.py         # 组合根
-│       ├── project_management_integration.py  # cs-pm 直接集成：路径 + VM 工厂
+│       ├── project_management_integration.py  # 项目管理组合根：复用宿主数据库装配服务与 VM 工厂
 │       ├── todo_integration.py  # cs-todo 直接集成：路径引导 + 视图模型工厂
 │       ├── models/                  # 第 1 层：数据结构，无逻辑、无 IO
 │       │   ├── entities.py  # Module / Item / Message / User（SQLModel）
+│       │   └── project_management/  # 项目/提交/设置实体、DTO、打包参数与领域异常
 │       │   ├── enums.py  # ModuleId、MessageRole
 │       │   ├── settings.py  # AppSettings 及四个配置节
 │       │   ├── route.py  # WorkspaceRoute 值对象
@@ -71,13 +72,15 @@ cstos/
 │       │   ├── workspace_repository.py
 │       │   ├── user_repository.py
 │       │   ├── auth_store.py  # 登录态 JSON 持久化
-│       │   └── password_hasher.py  # PBKDF2-HMAC-SHA256
+│       │   ├── password_hasher.py  # PBKDF2-HMAC-SHA256
+│       │   └── project_management/  # 项目仓储、Git/Flet CLI、本地文件/路径/外壳、子进程
 │       ├── service/                  # 第 3 层：业务用例
 │       │   ├── auth_service.py  # 登录 / 注册 / 改密 / 登出
 │       │   ├── workspace_service.py  # 模块、条目、消息、搜索、置顶、隐藏、删除
 │       │   ├── audio_conversion.py  # 音频转换：FFmpeg 参数构造、输出路径、异步执行
 │       │   ├── audio_rename.py  # 音频重命名：命名规则、标签读取（含 GBK 乱码修复）、两阶段改名
-│       │   └── settings_service.py  # 配置读取 / 更新 / 持久化
+│       │   ├── settings_service.py  # 配置读取 / 更新 / 持久化
+│       │   └── project_management/  # 项目/提交/拉取/报表/打包/打包参数服务
 │       ├── viewmodel/                  # 第 4 层：纯 Python 界面状态
 │       │   ├── base.py  # ViewModel 基类 + RouteTarget 约定
 │       │   ├── theme.py  # ThemeState（全局响应式配色）
@@ -90,7 +93,8 @@ cstos/
 │       │   ├── settings.py  # 可编辑配色、保存 / 恢复 / 登出
 │       │   ├── audio_conversion.py  # 音频转换表单、转换计划与异步批处理
 │       │   ├── audio_rename.py  # 音频重命名：逐行改名项、状态判定、确认写入
-│       │   └── auth.py  # 登录 / 注册 / 改密表单
+│       │   ├── auth.py  # 登录 / 注册 / 改密表单
+│       │   └── project_management/  # 项目管理视图模型（遵循宿主 Observable 契约）
 │       └── view/                  # 第 5 层：声明式 ui 组件
 │           ├── design.py  # 视觉基线：几何令牌 + 语义色板 Palette
 │           ├── hooks.py  # use_view_model / use_palette：状态→渲染桥接
@@ -100,7 +104,7 @@ cstos/
 │           ├── shell.py  # 标题栏 + 导航栏 + 内容区 + 搜索
 │           ├── title_bar.py  # 自有标题栏（无边框窗口）
 │           ├── nav_rail.py  # 侧边导航栏
-│           ├── project_management.py  # 直接渲染 cs-pm 根组件的项目管理页
+│           ├── project_management/  # 项目管理视图包（页面、对话框、组件、平台适配）
 │           ├── todo.py  # 直接渲染 cs-todo 根组件的任务管理页
 │           ├── tools.py  # 工具模块：Menu 子功能栏 + 工具一览 + 占位页
 │           ├── audio_convert.py  # 音频 › 格式转换页（输入、参数、计划与结果）
@@ -252,6 +256,14 @@ python main.py
 | `text`       | str | 消息内容                |
 | `sort_order` | int | 排序序号                |
 
+### 项目管理表（与宿主同库，统一由 SQLModel 管理）
+
+| 表名 | 对应实体 | 说明 |
+| --- | --- | --- |
+| `project` | `ProjectEntity` | 项目台账：名称、本地路径、可见性，以及探测缓存（远程/分支/领先落后/待提交数/错误） |
+| `commitrecord` | `CommitEntity` | 采集到的提交历史：所属项目、哈希、作者、说明、提交时间、增删行数与文件数（项目删除时一并清理） |
+| `setting` | `SettingEntity` | `flet build` 打包参数的键值持久化（文本值，新增参数无需迁移） |
+
 ## 开发
 
 ### 运行测试
@@ -280,8 +292,10 @@ python tests/manual/theme_check.py   # 驱动一次真实换肤并验证全局�
    关闭，避免接管宿主的异常与日志配置；
 4. 子程序的语义色若在模块导入期求值，工厂必须延迟到宿主主题配置完成后再调用。
 
-项目管理和任务管理都按这条路径集成；数据仍留在各自项目的数据库，宿主不接触其
-业务层。既有数据库会自动补齐新增模块记录（如「工具」模块），无需手工重建。
+项目管理已完全并入宿主五层：表结构由宿主统一的 SQLModel 元数据管理（见「数据模型」），
+数据库连接、日志与异常钩子全部复用宿主设施，`project_management_integration.py`
+只负责在宿主数据库上装配服务并下发视图模型工厂。任务管理仍按上述路径直接集成，
+沿用其自身数据库。既有数据库会自动补齐新增表与模块记录，无需手工重建。
 
 ### 工具模块（音频格式转换 / 文件重命名）
 

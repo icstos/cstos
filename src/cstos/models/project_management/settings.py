@@ -1,0 +1,145 @@
+"""应用级常量与冻结配置对象。
+
+这里只有值没有行为；需要探测运行环境才能得出的路径放在 ``cstos.infra.project_management.locations``，
+由组合根装好参数包后注入服务层。
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from dataclasses import dataclass
+
+APP_NAME = "CS 项目管理"
+APP_TAGLINE = "本地 Git 项目的台账、提交与统计"
+APP_VERSION = "1.0.0"
+#: 侧栏顶部的单行标识。独立于 APP_NAME / APP_TAGLINE：侧栏只放"项目管理"四个字，
+#: 与 cstos 通讯录列顶部的"通讯录"同一层级，不放 logo、不放副标题、不放搜索。
+SIDE_TITLE = "项目管理"
+
+# --------------------------------------------------------------------------- 窗口
+WINDOW_WIDTH = 1280
+WINDOW_HEIGHT = 840
+WINDOW_MIN_WIDTH = 1000
+WINDOW_MIN_HEIGHT = 660
+
+# --------------------------------------------------------------------------- 打包存档
+#: 旧版本存到产物目录的**同级**文件夹里，例如 ``D:\Softwares\历史版本``。
+#: 与产物目录同父级意味着同一个卷：移动只是改个名，瞬间完成、不额外占空间。
+HISTORY_DIR_NAME = "历史版本"
+#: 存档名 = 原目录名 + 后缀，例如 ``cs-markdown-editor-before-2026-09-05_10-30-22``
+ARCHIVE_SUFFIX_PREFIX = "-before-"
+ARCHIVE_STAMP_FORMAT = "%Y-%m-%d_%H-%M-%S"
+
+# --------------------------------------------------------------------------- 统计
+TREND_DAYS_DEFAULT = 30
+TREND_DAYS_MAX = 30
+REPORT_ROW_LIMIT = 400
+
+
+@dataclass(frozen=True, slots=True)
+class GitSettings:
+    """调用 git 时用到的全部参数。"""
+
+    executable: str = "git"
+    timeout: float = 60.0
+    #: 需要联网的 git 命令（``fetch`` / ``pull``）单独给一个更宽裕的上限：
+    #: 首次克隆级别的抓取在慢网络下远超 60s，但也不能无限等 —— 到点就报超时。
+    network_timeout: float = 180.0
+    #: 批量探测仓库时的并发上限：既要并行提速，又不能一次拉起几十个子进程
+    concurrency: int = 6
+    #: 单个仓库最多采集多少条提交
+    history_limit: int = 5000
+
+
+#: 目标平台的可选值（与 ``flet build`` 的位置参数一致）。
+BUILD_TARGETS: tuple[tuple[str, str], ...] = (
+    ("windows", "Windows 桌面"),
+    ("macos", "macOS 桌面"),
+    ("linux", "Linux 桌面"),
+    ("web", "Web"),
+    ("apk", "Android APK"),
+    ("aab", "Android AAB"),
+    ("ipa", "iOS IPA"),
+    ("ios-simulator", "iOS 模拟器"),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class BuildSettings:
+    """``flet build`` 的全部参数，界面预览与实际执行同源。
+
+    字段三组：设置页可改并落库的（见 :mod:`cstos.models.project_management.build_options`）、由运行环境
+    推导默认值的、纯运行期不落库的超时。
+    """
+
+    output_root: str = r"D:\Softwares"
+    template_dir: str = ""
+    target: str = "windows"
+    python_version: str = "3.12"
+
+    # ---- 应用元信息
+    company: str = "cstos.com"
+    copyright: str = "ShawnChen"
+    org: str = ""
+    description: str = ""
+    build_version: str = ""
+    build_number: str = ""
+    module_name: str = ""
+
+    # ---- 构建行为
+    #: ``flet build`` 的 ``--cleanup-*-files`` 与预清理目录同名，两处必须一致
+    cleanup_globs: tuple[str, ...] = ("build",)
+    cleanup_app: bool = True
+    cleanup_packages: bool = True
+    compile_app: bool = True
+    compile_packages: bool = True
+    #: 自动回答 flet 的交互提问（``--yes``）。关掉时遇到 "Proceed? [y/n]" 会直接失败
+    assume_yes: bool = True
+    skip_flutter_doctor: bool = False
+    #: ``-v`` 的重复次数：0 不输出、1 标准、2 详细
+    verbose: int = 0
+    exclude_globs: tuple[str, ...] = ()
+    include_globs: tuple[str, ...] = ()
+
+    # ---- 运行期
+    #: flet CLI 位置。留空则自动探测（先找当前解释器同目录，再找 PATH）
+    executable: str = ""
+    executable_env: str = "CSTOS_FLET_EXECUTABLE"
+    #: 打包很慢（首次构建要下载 Flutter 依赖），超时给足余量
+    build_timeout: float = 3600.0
+    probe_timeout: float = 60.0
+
+
+#: 「当前生效的打包参数」的取值入口。设置可以随时改，服务层因此不缓存参数包，
+#: 而是每次问一次 —— 否则改完设置还得重启程序。
+SettingsProvider = Callable[[], BuildSettings]
+
+
+# --------------------------------------------------------------------------- 环境变量
+def env_flag(name: str, default: str) -> str:
+    """读一个环境变量，空串视为未设置。"""
+    return os.environ.get(name) or default
+
+
+__all__ = [
+    "APP_NAME",
+    "APP_TAGLINE",
+    "APP_VERSION",
+    "ARCHIVE_STAMP_FORMAT",
+    "ARCHIVE_SUFFIX_PREFIX",
+    "BUILD_TARGETS",
+    "HISTORY_DIR_NAME",
+    "REPORT_ROW_LIMIT",
+    "SIDE_TITLE",
+    "TREND_DAYS_DEFAULT",
+    "TREND_DAYS_MAX",
+    "WINDOW_HEIGHT",
+    "WINDOW_MIN_HEIGHT",
+    "WINDOW_MIN_WIDTH",
+    "WINDOW_WIDTH",
+    "BuildSettings",
+    "GitSettings",
+    "SettingsProvider",
+    "env_flag",
+]

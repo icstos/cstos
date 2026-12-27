@@ -376,14 +376,9 @@ def test_todo_guest_app_renders_in_host(container) -> None:
     assert rendered is not None
 
 
-def test_project_management_guest_app_renders_in_host(container) -> None:
-    """直接集成的 cs-pm 根组件在宿主渲染上下文中可完整执行。"""
-    from cstos.project_management_integration import (
-        ensure_project_management_importable,
-    )
-
-    ensure_project_management_importable()
-    from cs_pm.view.app import App as ProjectApp
+def test_project_management_app_renders_in_host(container) -> None:
+    """项目管理根组件在宿主渲染上下文中可完整执行。"""
+    from cstos.view.project_management.app import App as ProjectApp
 
     rendered = render(
         container,
@@ -391,6 +386,101 @@ def test_project_management_guest_app_renders_in_host(container) -> None:
         vm=container.build_project_management_view_model(),
     )
     assert rendered is not None
+
+
+def test_project_management_all_tabs_render_with_project(container, tmp_path) -> None:
+    """带真实项目数据的项目、版本、打包与设置页均能离线渲染。"""
+    from datetime import datetime
+
+    from cstos.models.project_management.dtos import Project
+    from cstos.models.project_management.enums import Permission
+    from cstos.view.project_management.app import App as ProjectApp
+    from cstos.viewmodel.project_management.app_vm import Tab
+
+    vm = container.build_project_management_view_model()
+    now = datetime.now()
+    project = Project(
+        id=1,
+        name="demo",
+        local_path=str(tmp_path / "demo"),
+        created_at=now,
+        updated_at=now,
+        permission=Permission.PUBLIC,
+        branch="main",
+        has_remote=True,
+        has_gitignore=True,
+    )
+    vm.projects_vm.sync(projects=(project,), busy=False)
+    vm.commit_vm.sync(projects=(project,))
+    vm.pull_vm.sync(projects=(project,))
+    vm.reports_vm.sync(projects=(project,))
+    vm.build_vm.sync(projects=(project,), busy=False)
+    vm.settings_vm.sync(projects=(project,))
+
+    for tab in Tab:
+        vm.select_tab(tab)
+        rendered = render(container, ProjectApp, vm=vm)
+        assert rendered is not None
+
+
+def test_project_management_dialogs_construct(container) -> None:
+    """项目、远程与存档失败对话框在离线渲染上下文中可构造。"""
+    from datetime import datetime
+
+    from cstos.models.project_management.dtos import Project, Remote
+    from cstos.models.project_management.enums import Permission
+    from cstos.view.project_management import dialogs
+    from cstos.viewmodel.project_management.build_vm import ArchiveFailure
+    from cstos.viewmodel.project_management.projects_vm import ProjectDraft
+    from cstos.viewmodel.project_management.pull_vm import RemoteDraft
+
+    draft = ProjectDraft.blank().with_fields(
+        name="demo",
+        local_path=r"D://demo",
+        permission=Permission.PUBLIC,
+        checked_text=r"D://demo",
+    )
+    now = datetime.now()
+    project = Project(
+        id=1, name="demo", local_path=r"D://demo", created_at=now, updated_at=now
+    )
+    remote = Remote(name="origin", url="https://example.com/a.git")
+
+    renderer = _Renderer()
+    with renderer.with_context():
+        assert dialogs.project_form_dialog(
+            draft=draft,
+            on_name=lambda value: None,
+            on_permission=lambda value: None,
+            on_path_change=lambda value: None,
+            on_path_commit=lambda: None,
+            on_paste_path=lambda event: None,
+            on_pick_path=lambda event: None,
+            on_cancel=lambda event: None,
+            on_save=lambda: None,
+        ) is not None
+        assert dialogs.delete_project_dialog(
+            project=project,
+            on_confirm=lambda event: None,
+            on_cancel=lambda event: None,
+        ) is not None
+        assert dialogs.remote_form_dialog(
+            draft=RemoteDraft(),
+            on_name=lambda value: None,
+            on_url=lambda value: None,
+            on_cancel=lambda event: None,
+            on_save=lambda: None,
+        ) is not None
+        assert dialogs.remote_delete_dialog(
+            remote=remote,
+            on_confirm=lambda event: None,
+            on_cancel=lambda event: None,
+        ) is not None
+        assert dialogs.archive_failed_dialog(
+            failure=ArchiveFailure(path=r"D://out", target=r"D://history", reason="占用"),
+            on_retry=lambda event: None,
+            on_close=lambda event: None,
+        ) is not None
 
 def test_button_factories_accept_sync_and_async_zero_arg_callbacks(container) -> None:
     """工厂按钮的点击回调统一为无参：同步与 async 函数都能被触发。

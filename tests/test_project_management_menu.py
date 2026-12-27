@@ -1,0 +1,50 @@
+"""侧栏菜单的数据构造：不启动 Flet 会话也能核对"侧栏显示什么"。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from cstos.models.project_management.dtos import Project
+from cstos.view.project_management.app import _menu_items
+from cstos.viewmodel.project_management.app_vm import AppState, Tab
+
+
+def project(*, changed_files: int = 0) -> Project:
+    now = datetime.now()
+    return Project(
+        id=1,
+        name="demo",
+        local_path="/tmp/demo",
+        created_at=now,
+        updated_at=now,
+        changed_files=changed_files,
+    )
+
+
+def test_menu_keys_follow_tab_order() -> None:
+    items = _menu_items(AppState(projects=(project(),)))
+
+    assert [item.key for item in items] == [
+        "projects",
+        "version",
+        "build",
+        "settings",
+    ]
+    assert [item.text for item in items] == ["项目一览", "版本管理", "打包", "设置"]
+
+
+def test_only_version_shows_dirty_badge() -> None:
+    """待提交数挂在「版本管理」上：提交已经收进那一页的页签里。"""
+    items = _menu_items(AppState(tab=Tab.VERSION, projects=(project(changed_files=3),)))
+
+    assert items[1].key == Tab.VERSION.value
+    assert items[1].badge == "3"
+    assert all(item.badge is None for index, item in enumerate(items) if index != 1)
+
+
+def test_selected_tab_uses_filled_icon() -> None:
+    plain = _menu_items(AppState(tab=Tab.PROJECTS, projects=(project(),)))
+    selected = _menu_items(AppState(tab=Tab.VERSION, projects=(project(),)))
+
+    assert plain[1].icon != selected[1].icon
+    assert plain[0].icon != selected[0].icon

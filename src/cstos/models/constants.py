@@ -19,7 +19,7 @@ SETTINGS_ROUTE = "/settings"
 """设置页路由。"""
 
 PROJECT_MANAGEMENT_ROUTE = "/project-management"
-"""项目管理模块路由，直接渲染 cs-pm 根组件。"""
+"""项目管理模块路由，渲染宿主内的项目管理视图。"""
 
 TODO_ROUTE = "/todo"
 """任务管理模块路由，直接渲染 cs-todo 根组件。"""

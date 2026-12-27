@@ -7,10 +7,11 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine, select
 
@@ -62,6 +63,8 @@ class SqliteDatabase:
             self._engine = create_engine(
                 self._url, connect_args={"check_same_thread": False}
             )
+            if self._url.startswith(_SQLITE_PREFIX):
+                event.listen(self._engine, "connect", _configure_sqlite)
         return self._engine
 
     def session(self) -> Session:
@@ -70,7 +73,23 @@ class SqliteDatabase:
         Returns:
             调用方负责关闭的 :class:`~sqlmodel.Session`（可直接用作上下文管理器）。
         """
-        return Session(self.engine)
+        return Session(self.engine, expire_on_commit=False)
+
+    @contextmanager
+    def transaction(self) -> Iterator[Session]:
+        """事务边界：正常退出提交，异常回滚，最后一定关闭。
+
+        供新仓储统一使用；既有仓储仍可显式 ``session.commit()``。
+        """
+        session = Session(self.engine, expire_on_commit=False)
+        try:
+            yield session
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
 
     def initialize(self, seeder: Callable[[Session], None]) -> None:
         """建表、迁移结构，并在库为空时执行种子填充。
@@ -113,3 +132,22 @@ class SqliteDatabase:
                 connection.commit()
             if added:
                 logger.info("item 表已补齐列: %s", ", ".join(added))
+
+
+def _configure_sqlite(dbapi_connection: object, _record: object) -> None:
+    """为每个 SQLite 连接启用 WAL、外键约束与忙等待。
+
+    后台线程池与异步任务会并发读写同一个库，WAL + busy_timeout 让读不阻塞写；
+    外键约束保证提交记录随项目一起清理。
+    """
+    cursor = dbapi_connection.cursor()  # type: ignore[attr-defined]
+    try:
+        for pragma in (
+            "PRAGMA journal_mode=WAL",
+            "PRAGMA synchronous=NORMAL",
+            "PRAGMA foreign_keys=ON",
+            "PRAGMA busy_timeout=5000",
+        ):
+            cursor.execute(pragma)
+    finally:
+        cursor.close()

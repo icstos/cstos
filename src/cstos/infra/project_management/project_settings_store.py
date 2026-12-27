@@ -1,0 +1,44 @@
+"""应用设置的持久化实现（:class:`~cstos.infra.project_management.protocols.SettingsPort`）。
+
+只是一张键值表：读回一个 ``dict[str, str]``，写入做 upsert。怎么解释这些值
+（哪些键对应哪个参数、布尔怎么表示）属于 models 与 service，这里一概不管。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import datetime
+
+from sqlmodel import select
+
+from cstos.infra.database import SqliteDatabase
+from cstos.models.project_management.entities import SettingEntity
+
+__all__ = ["SqlSettingsRepository"]
+
+
+class SqlSettingsRepository:
+    """基于 SQLite 的键值型设置存储。"""
+
+    def __init__(self, database: SqliteDatabase) -> None:
+        self._db = database
+
+    def load(self) -> dict[str, str]:
+        with self._db.transaction() as session:
+            rows = session.exec(select(SettingEntity)).all()
+            return {row.key: row.value for row in rows}
+
+    def save(self, values: Mapping[str, str]) -> None:
+        """整批写入；已存在的键就地更新，没有的新增。"""
+        if not values:
+            return
+        now = datetime.now()
+        with self._db.transaction() as session:
+            for key, value in values.items():
+                entity = session.get(SettingEntity, key)
+                if entity is None:
+                    entity = SettingEntity(key=key, value=value, updated_at=now)
+                else:
+                    entity.value = value
+                    entity.updated_at = now
+                session.add(entity)

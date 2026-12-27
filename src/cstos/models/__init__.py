@@ -50,6 +50,7 @@ from cstos.models.media import (
     RunState,
     TaskState,
 )
+from cstos.models.project_management import entities as project_management_entities  # noqa: F401
 from cstos.models.reactive import Listener, Observable
 from cstos.models.route import DEFAULT_MODULE_ID, WorkspaceRoute
 from cstos.models.settings import (

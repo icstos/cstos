@@ -25,7 +25,7 @@ from cstos.infra import (
     TomlSettingsStore,
     initialize_database,
 )
-from cstos.project_management_integration import build_project_management_view_model
+from cstos.project_management_integration import build_application
 from cstos.service import (
     AudioConversionService,
     AudioRenameService,
@@ -51,7 +51,7 @@ from cstos.viewmodel import (
 )
 
 if TYPE_CHECKING:
-    from cs_pm.viewmodel.app_vm import AppViewModel
+    from cstos.viewmodel.project_management.app_vm import AppViewModel
     from cs_todo.viewmodel.ports import TodoViewModel
 
 
@@ -80,7 +80,7 @@ class AppContainer:
     audio_conversion: AudioConversionViewModel
     audio_rename: AudioRenameViewModel
 
-    # 两个子程序都已在进程内直接集成，只注入各自的装配工厂。
+    # 项目管理的视图模型工厂复用宿主数据库；任务管理仍由独立插件装配。
     build_project_management_view_model: Callable[[], AppViewModel]
     build_todo_view_model: Callable[[], TodoViewModel]
 
@@ -105,6 +105,9 @@ def build_container(
     hasher = Pbkdf2PasswordHasher()
     database = SqliteDatabase(settings_service.settings().database.url)
     initialize_database(database, hasher)
+
+    # 项目管理与宿主共享同一个 SQLite 数据库与日志设施。
+    project_management = build_application(database)
 
     # ── 业务服务（只注入抽象接口）────────────────────────────
     workspace_service = WorkspaceService(SqlWorkspaceRepository(database))
@@ -134,6 +137,6 @@ def build_container(
         settings=SettingsViewModel(settings_service, theme, auth_service),
         audio_conversion=AudioConversionViewModel(audio_conversion_service),
         audio_rename=AudioRenameViewModel(audio_rename_service),
-        build_project_management_view_model=build_project_management_view_model,
+        build_project_management_view_model=project_management.create_view_model,
         build_todo_view_model=build_todo_view_model,
     )
