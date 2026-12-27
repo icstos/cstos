@@ -33,7 +33,7 @@ from cstos.service import (
     SettingsService,
     WorkspaceService,
 )
-from cstos.todo_integration import build_todo_view_model
+from cstos.todo_integration import build_application as build_todo_application
 from cstos.viewmodel import (
     AudioConversionViewModel,
     AudioRenameViewModel,
@@ -52,7 +52,7 @@ from cstos.viewmodel import (
 
 if TYPE_CHECKING:
     from cstos.viewmodel.project_management.app_vm import AppViewModel
-    from cs_todo.viewmodel.ports import TodoViewModel
+    from cstos.viewmodel.todo.ports import TodoViewModel
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,7 +80,7 @@ class AppContainer:
     audio_conversion: AudioConversionViewModel
     audio_rename: AudioRenameViewModel
 
-    # 项目管理的视图模型工厂复用宿主数据库；任务管理仍由独立插件装配。
+    # 项目管理与任务管理都是宿主内置模块，复用宿主数据库、日志与配置设施。
     build_project_management_view_model: Callable[[], AppViewModel]
     build_todo_view_model: Callable[[], TodoViewModel]
 
@@ -106,8 +106,9 @@ def build_container(
     database = SqliteDatabase(settings_service.settings().database.url)
     initialize_database(database, hasher)
 
-    # 项目管理与宿主共享同一个 SQLite 数据库与日志设施。
+    # 项目管理与任务管理都和宿主共享同一个 SQLite 数据库与日志设施。
     project_management = build_application(database)
+    todo_application = build_todo_application(database)
 
     # ── 业务服务（只注入抽象接口）────────────────────────────
     workspace_service = WorkspaceService(SqlWorkspaceRepository(database))
@@ -138,5 +139,5 @@ def build_container(
         audio_conversion=AudioConversionViewModel(audio_conversion_service),
         audio_rename=AudioRenameViewModel(audio_rename_service),
         build_project_management_view_model=project_management.create_view_model,
-        build_todo_view_model=build_todo_view_model,
+        build_todo_view_model=todo_application.create_view_model,
     )

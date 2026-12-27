@@ -22,7 +22,7 @@ PROJECT_MANAGEMENT_ROUTE = "/project-management"
 """项目管理模块路由，渲染宿主内的项目管理视图。"""
 
 TODO_ROUTE = "/todo"
-"""任务管理模块路由，直接渲染 cs-todo 根组件。"""
+"""任务管理模块路由，渲染宿主内置的任务管理视图。"""
 
 TOOLS_ROUTE = "/tools"
 """工具模块路由；子工具位于 ``/tools/<tool_key>``。"""

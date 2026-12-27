@@ -366,14 +366,26 @@ def test_window_resize_edges_cover_eight_directions(container) -> None:
 
 
 def test_todo_guest_app_renders_in_host(container) -> None:
-    """直接集成的 cs-todo 根组件在宿主渲染上下文中可完整执行。"""
-    from cstos.todo_integration import ensure_todo_importable
-
-    ensure_todo_importable()
-    from cs_todo.view.app import App as TodoApp
+    """任务管理根组件在宿主渲染上下文中可完整执行。"""
+    from cstos.view.todo.app import App as TodoApp
 
     rendered = render(container, TodoApp, vm=container.build_todo_view_model())
     assert rendered is not None
+
+
+def test_todo_sidebar_renders_for_every_section(container) -> None:
+    """任务管理侧栏的每个分区都能在宿主渲染上下文中执行（使用 todo 内置令牌）。"""
+    from cstos.models.todo.enums import Section
+    from cstos.view.todo.sidebar import Sidebar
+
+    for section in Section:
+        rendered = render(
+            container,
+            Sidebar,
+            section=section,
+            on_select=lambda _section: None,
+        )
+        assert rendered is not None
 
 
 def test_project_management_app_renders_in_host(container) -> None:

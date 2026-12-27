@@ -8,7 +8,7 @@ Enterprise collaboration desktop application built on **cs-ui**, a local declara
 - **Contacts**: Department and contact browsing
 - **Email**: Email list and detail viewing
 - **Project Management**: A first-class built-in module implemented across all five layers: project ledger (local Git repositories with remote/branch/change detection), version management (pull, commit & push, commit statistics with CSV export), and packaging & settings (runs `flet build`, archives previous output to a history folder, persists build options). Shares the host database and logging; no external app is required
-- **Task Management**: Imports the [cs-todo](projects/cs-todo) root component directly into the host tree, sharing host theme and shortcuts; tasks keep using their own database
+- **Task Management**: A first-class built-in module implemented across all five layers: quadrant / list / calendar views, nested subtasks, filters and ordering, due date & time with reminders, and recurring background jobs (APScheduler). Shares the host database, logging, theme and shortcuts; no external app is required
 - **Tools**: a Menu-based sub-navigation (overview / image / audio / video). Audio ships two tools. **Format Conversion** calls the local FFmpeg to batch-convert audio; the default preset targets FLAC → M4A (native AAC-LC / twoloop, VBR by default `-q:a 1.1` or switchable CBR 192 kbps, `-cutoff 20000`; cover always re-encoded to standard 4:2:0 baseline JPEG via `-pix_fmt yuvj420p` with `-q:v` 3–5 and scaled to max 1000px, marked as attached picture; `-map_metadata 0`, faststart; input/output paths always double-quoted in the displayed command line); after each file the output container is checked for real cover data (MP4 `covr` / MP3 `APIC` / FLAC `PICTURE`) and reported in the task note, runs asynchronously with per-file status, progress and cancellation. **File Rename** scans a folder recursively, reads `artist` / `title` tags via ffprobe (repairing GBK-as-Latin-1 mojibake) and proposes `artist-title.ext` names shown side by side with the current ones; every new name can be edited per row, conflicts (invalid name, duplicate target, existing file) are flagged and skipped; the summary chips above the list (total / pending / unchanged, plus done / failed / conflict when present) act as filters — clicking one shows only the rows of that state (the number on the chip is the row count), clicking it again or「显示全部」returns to the total view; and 「确认重命名」 applies the plan with a two-phase rename (temp name first, so swaps/chains work; failures roll back to the original name)
 - **Theme Customization**: Customizable accent color, sidebar color, background, and more
 - **Frameless Window**: Custom title bar with drag, double-click maximize, minimize/maximize/close, and eight-direction edge resizing
@@ -19,6 +19,7 @@ Enterprise collaboration desktop application built on **cs-ui**, a local declara
 - **UI library**: [cs-ui](projects/cs-ui) >= 1.2.0, < 1.3 (local package, built on Flet >= 1.2.0, < 1.3)
 - **Flet usage rule**: application code only does `import ui`; no `import flet` anywhere in the project
 - **Database**: SQLite + [SQLModel](https://sqlmodel.tiangolo.com/) >= 0.0.22
+- **Scheduling / Notifications**: APScheduler >= 3.10, < 4 + flet-notifications >= 1.2.0 (task reminders)
 - **Configuration**: TOML config file + dataclass typed loading
 - **Python Version**: >= 3.12
 
@@ -57,10 +58,11 @@ cstos/
 │       ├── bootstrap.py         # 启动入口，暴露 run()
 │       ├── container.py         # 组合根
 │       ├── project_management_integration.py  # Project management composition root: services + VM factory on the host database
-│       ├── todo_integration.py  # cs-todo direct integration: path + VM factory
+│       ├── todo_integration.py  # Task management composition root: services + VM factory on the host database
 │       ├── models/                  # 第 1 层：数据结构，无逻辑、无 IO
 │       │   ├── entities.py  # Module / Item / Message / User（SQLModel）
 │       │   └── project_management/  # Project/commit/setting entities, DTOs, build options, errors
+│       │   ├── todo/  # Task/background entities, quadrant & due rules, lunar calendar, agenda, DTOs, errors
 │       │   ├── enums.py  # ModuleId、MessageRole
 │       │   ├── settings.py  # AppSettings 及四个配置节
 │       │   ├── route.py  # WorkspaceRoute 值对象
@@ -77,6 +79,7 @@ cstos/
 │       │   ├── auth_store.py  # 登录态 JSON 持久化
 │       │   ├── password_hasher.py  # PBKDF2-HMAC-SHA256
 │       │   └── project_management/  # Repositories, Git/Flet CLI, local FS/paths/shell, subprocess runner
+│       │   └── todo/  # Task & background repositories on the host database, APScheduler gateway
 │       ├── service/                  # 第 3 层：业务用例
 │       │   ├── auth_service.py  # 登录 / 注册 / 改密 / 登出
 │       │   ├── workspace_service.py  # 模块、条目、消息、搜索、置顶、隐藏、删除
@@ -84,6 +87,7 @@ cstos/
 │       │   ├── audio_rename.py  # 音频重命名：命名规则、标签读取（含 GBK 乱码修复）、两阶段改名
 │       │   ├── settings_service.py  # 配置读取 / 更新 / 持久化
 │       │   └── project_management/  # Project/commit/pull/report/build/settings services
+│       │   └── todo/  # Task service (CRUD, hierarchy, filtering) + background job service
 │       ├── viewmodel/                  # 第 4 层：纯 Python 界面状态
 │       │   ├── base.py  # ViewModel 基类 + RouteTarget 约定
 │       │   ├── theme.py  # ThemeState（全局响应式配色）
@@ -98,6 +102,7 @@ cstos/
 │       │   ├── audio_rename.py  # 音频重命名：逐行改名项、状态判定、确认写入
 │       │   ├── auth.py  # 登录 / 注册 / 改密表单
 │       │   └── project_management/  # Project management view models (host Observable contract)
+│       │   └── todo/  # Task management view model (host Observable contract)
 │       └── view/                  # 第 5 层：声明式 ui 组件
 │           ├── design.py  # 视觉基线：几何令牌 + 语义色板 Palette
 │           ├── hooks.py  # use_view_model / use_palette：状态→渲染桥接
@@ -108,7 +113,7 @@ cstos/
 │           ├── title_bar.py  # 自有标题栏（无边框窗口）
 │           ├── nav_rail.py  # 侧边导航栏
 │           ├── project_management/  # Project management views (pages, dialogs, widgets, platform adapter)
-│           ├── todo.py  # Task management page rendering cs-todo root component
+│           ├── todo/  # Task management views (app, quadrants, calendar, task form/item, background, sidebar)
 │           ├── tools.py  # Tools module: Menu sub-navigation + overview + placeholder page
 │           ├── audio_convert.py  # Audio › Format Conversion page (input, options, plan & results)
 │           ├── audio_rename.py  # Audio › File Rename page (folder scan, side-by-side compare, confirm)
@@ -127,6 +132,8 @@ cstos/
 │   ├── test_view_smoke.py      # 离线渲染全部组件
 │   ├── test_audio_conversion.py  # Audio conversion: arguments, paths, service, view model
 │   ├── test_audio_rename.py  # Audio rename: naming rules, tags, two-phase rename, view model
+│   ├── test_todo_domain.py  # Task domain: due rules, migration, service CRUD/filter/hierarchy
+│   ├── test_todo_background.py  # Background jobs: rules, shared-DB repository, scheduler, VM events
 │   └── manual/                 # 真机窗口验证脚本
 ├── main.py                     # 应用入口（sys.path 引导）
 └── config.toml                 # 配置文件
@@ -260,6 +267,14 @@ Every launch writes per-stage timings to `logs/cstos.log` and mirrors them to th
 | `text`       | str  | Message content              |
 | `sort_order` | int  | Sort order                   |
 
+### Task Management Tables (shared database, unified SQLModel metadata)
+
+| Table | Entity | Description |
+| --- | --- | --- |
+| `tasks` | `Task` | Task ledger: title, notes, quadrant (`importance` / `urgency`), due date & local due time, status, `parent_id` (one-level subtasks), ordering, completion timestamp |
+| `background_jobs` | `BackgroundJob` | Scheduled task reminder jobs: target task, recurrence, schedule, enabled flag, last run state |
+| `background_runs` | `BackgroundRun` | Execution history per job: started/finished timestamps, outcome, message |
+
 ## Development
 
 ### Running Tests
@@ -292,12 +307,12 @@ External apps are integrated **directly into the host tree**:
 4. When the child's semantic colors are evaluated at import time, defer the first
    factory call until the host theme is configured.
 
-Project management is now fully merged into the host's five layers: its tables live in
-the shared SQLModel metadata (see Data Models), and database access, logging and exception
-hooks all reuse host facilities; `project_management_integration.py` only wires services on
-the host database and exposes the view-model factory. Task management still follows the
-direct-integration path above with its own database. Existing databases pick up new tables
-and module records automatically.
+Project management and task management are fully merged into the host's five
+layers: their tables live in the shared SQLModel metadata (see Data Models), and
+database access, logging and exception hooks all reuse host facilities;
+`project_management_integration.py` and `todo_integration.py` only wire services
+on the host database and expose view-model factories. Existing databases pick up
+new tables, legacy columns and module records automatically.
 
 ### Customizing Theme
 
