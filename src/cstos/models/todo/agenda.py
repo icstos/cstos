@@ -18,14 +18,14 @@
 
 时区：库里存 UTC，这里一律换算成本地时间 —— 日历按用户的一天划分，不按 UTC 的一天。
 
-全部是纯函数，只吃 :class:`~cstos.models.task.Task` 列表：脱离会话即可断言，
+全部是纯函数，只吃 :class:`~cstos.models.todo.task.Task` 列表：脱离会话即可断言，
 视图与视图模型都不必自己算日期。
 """
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 
 from cstos.models.todo.due import due_moment
@@ -207,9 +207,7 @@ class DayCell:
 
 
 def _local(moment: datetime) -> datetime:
-    """UTC → 本地时间；老数据里没带时区的值按 UTC 解释。"""
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
+    """UTC 时刻 → 本地 naive 时间。"""
     return moment.astimezone().replace(tzinfo=None)
 
 

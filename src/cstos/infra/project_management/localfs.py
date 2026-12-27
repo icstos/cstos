@@ -16,7 +16,12 @@ import stat
 from collections.abc import Callable
 from pathlib import Path
 
-from cstos.models.project_management.dtos import ArchiveReport, Blocker, RemoveReport, TreeStats
+from cstos.models.project_management.dtos import (
+    ArchiveReport,
+    Blocker,
+    RemoveReport,
+    TreeStats,
+)
 
 logger = logging.getLogger(__name__)
 

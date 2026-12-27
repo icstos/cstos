@@ -3,15 +3,15 @@
 这里是"界面为什么会变成这样"的唯一答案：筛选结果、统计、对话框目标、空态判定、
 提示文案全部由状态派生。视图不保存第二份真相，也不判断业务规则。
 
-乐观更新与迁移前一致：勾选 / 删除 / 拖拽先改本地快照让界面立即响应，失败时再整表
-重载并给出提示。用户可见文案逐字保留。
+乐观更新：勾选 / 删除 / 拖拽先改本地快照让界面立即响应，失败时再整表重载并给出提示。
 """
 from __future__ import annotations
 
 import asyncio
+from calendar import monthrange
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from cstos.models.todo.agenda import (
     day_view,
@@ -34,6 +34,7 @@ from cstos.models.todo.background import (
     BackgroundView,
     JobRuntime,
 )
+from cstos.models.todo.clock import utc_now
 from cstos.models.todo.enums import (
     CalendarMode,
     JobKind,
@@ -68,13 +69,6 @@ from cstos.service.todo.ports import BackgroundService, TaskService
 from cstos.viewmodel.todo.base import ViewModel
 
 __all__ = ["TodoViewModelImpl", "build_rows", "group_quadrants"]
-
-
-def _days_in_month(year: int, month: int) -> int:
-    """某年某月有几天：只给"换年时别落到 2 月 30"这一件事用。"""
-    if month == 12:
-        return 31
-    return (date(year, month + 1, 1) - date(year, month, 1)).days
 
 
 def build_rows(
@@ -113,23 +107,21 @@ def group_quadrants(rows: Sequence[TaskRow]) -> tuple[QuadrantGroup, ...]:
     子任务跟着父任务走（同一个象限、紧挨着），所以"这一格有几条"数的就是行数；
     已完成的沉到格底，但**整块搬**：父任务与它的子任务一起，不会把树拆散。
     """
-    quadrant_of: dict[int, Quadrant] = {}
+    assigned: dict[int, Quadrant] = {}
     for row in rows:
-        parent = quadrant_of.get(row.task.parent_id) if row.task.parent_id else None
-        quadrant_of[row.task.id] = parent or row.task.quadrant
+        parent = assigned.get(row.task.parent_id) if row.task.parent_id else None
+        assigned[row.task.id] = parent or row.task.quadrant
 
     grouped: dict[Quadrant, list[TaskRow]] = {}
     for quadrant in QUADRANT_ORDER:
         blocks: list[list[TaskRow]] = []
         for row in rows:
-            if quadrant_of[row.task.id] is not quadrant:
+            if assigned[row.task.id] is not quadrant:
                 continue
-            if row.depth == 0:
+            if row.depth == 0 or not blocks:
                 blocks.append([row])
-            elif blocks:
-                blocks[-1].append(row)
             else:
-                blocks.append([row])
+                blocks[-1].append(row)
         # 完成的任务沉底；list.sort 稳定，其余顺序原样保留
         blocks.sort(key=lambda block: block[0].task.status == TaskStatus.COMPLETED.value)
         grouped[quadrant] = [row for block in blocks for row in block]
@@ -219,17 +211,14 @@ class TodoViewModelImpl(ViewModel[AppState]):
 
             # 详情对话框的目标与它的子任务进度：和编辑表单一样，从内存快照现算，
             # 渲染期不再打数据库。
+            kids = children_index(all_tasks)
             detail = self._find(state.detail_id) if state.detail_id is not None else None
             detail_parent = (
                 self._find(detail.parent_id)
                 if detail is not None and detail.parent_id is not None
                 else None
             )
-            detail_kids = (
-                children_index(all_tasks).get(detail.id, ())
-                if detail is not None
-                else ()
-            )
+            detail_kids = kids.get(detail.id, ()) if detail is not None else ()
             if editing is not None and editing.parent_id is not None:
                 seed_parent = self._find(editing.parent_id)
             anchor = state.calendar_anchor
@@ -282,7 +271,7 @@ class TodoViewModelImpl(ViewModel[AppState]):
                 delete_id=state.delete_id,
                 delete_target=deleting,
                 delete_subtasks=(
-                    len(children_index(all_tasks).get(state.delete_id, ()))
+                    len(kids.get(state.delete_id, ()))
                     if state.delete_id is not None
                     else 0
                 ),
@@ -687,7 +676,7 @@ class TodoViewModelImpl(ViewModel[AppState]):
         try:
             self._background.shutdown()
         except Exception:  # noqa: BLE001 - 关闭路径不能因为清理失败卡住
-            pass
+            return
 
     # ------------------------------------------------------------------ 生命周期
     def bootstrap(self) -> None:
@@ -741,7 +730,7 @@ class TodoViewModelImpl(ViewModel[AppState]):
             # 2 月 29 日只在闰年存在：换年时退到 2 月 28
             year = anchor.year + delta
             moved = anchor.replace(
-                year=year, day=min(anchor.day, _days_in_month(year, anchor.month))
+                year=year, day=min(anchor.day, monthrange(year, anchor.month)[1])
             )
         else:
             moved = shift_month(anchor.replace(day=1), delta)
@@ -898,7 +887,7 @@ class TodoViewModelImpl(ViewModel[AppState]):
             self._notify(str(error) or "请填写任务标题", ToastTone.INFO)
             self._flush()
             return
-        except Exception:
+        except Exception:  # noqa: BLE001 - 兜底：保存失败提示并留在表单
             self._notify("保存失败，请重试", ToastTone.ERROR)
             self._flush()
             return
@@ -938,7 +927,7 @@ class TodoViewModelImpl(ViewModel[AppState]):
                 self._notify("删除失败，请重试", ToastTone.ERROR)
                 self._flush()
                 return
-        except Exception:
+        except Exception:  # noqa: BLE001 - 兜底：删除失败后重载并提示
             self._reload_tasks()
             self._notify("删除失败，请重试", ToastTone.ERROR)
             self._flush()
@@ -982,7 +971,7 @@ class TodoViewModelImpl(ViewModel[AppState]):
         )
         touched = {task_id, *(child.id for child in followers)}
         # 乐观更新连完成时刻一起改：日历上"哪天做完的"立刻跟着动，不必等写库回来
-        stamp = datetime.now(UTC) if completing else None
+        stamp = utc_now() if completing else None
         self._set(
             tasks=tuple(
                 task.model_copy(update={"status": next_status, "completed_at": stamp})
@@ -995,7 +984,7 @@ class TodoViewModelImpl(ViewModel[AppState]):
             self._service.set_status(task_id, next_status)
             for child in followers:
                 self._service.set_status(child.id, next_status)
-        except Exception:
+        except Exception:  # noqa: BLE001 - 兜底：状态更新失败后重载并提示
             self._reload_tasks()
             self._notify("更新失败，请重试", ToastTone.ERROR)
         self._flush()
@@ -1099,7 +1088,7 @@ class TodoViewModelImpl(ViewModel[AppState]):
         except InvalidTaskError as error:
             self._reload_tasks()
             self._notify(str(error) or "移动失败", ToastTone.INFO)
-        except Exception:
+        except Exception:  # noqa: BLE001 - 兜底：拖拽移动失败后重载并提示
             self._reload_tasks()
             self._notify("移动失败，请重试", ToastTone.ERROR)
         self._flush()

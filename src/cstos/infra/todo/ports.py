@@ -1,9 +1,9 @@
 """基础设施层对外暴露的抽象接口。
 
-服务层只依赖这里的 ``Protocol``，不认识 SQLite、会话工厂或迁移细节。组合根注入
+服务层只依赖这里的 ``Protocol``，不认识 SQLite、会话或事务细节。组合根注入
 具体实现，因此换数据库只需替换实现，业务代码一行不动。
 
-接口只描述"能做什么"；返回的一律是 models 层的 :class:`~models.task.Task`。
+接口只描述"能做什么"；返回的一律是 models 层的 :class:`~cstos.models.todo.task.Task`。
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class TaskRepository(Protocol):
     """任务持久化端口：实现内部自行管理事务与连接。"""
 
     def initialize(self) -> None:
-        """建表并补齐历史库缺失的列（幂等）。"""
+        """建表（幂等）。"""
 
     def list(self) -> list[Task]:
         """按 ``sort_order`` 升序返回全部任务。"""
@@ -83,9 +83,6 @@ class BackgroundRepository(Protocol):
 
     def list_runs(self, job_id: int | None = None, limit: int = 20) -> list[BackgroundRun]:
         """按时间倒序返回运行记录；``job_id`` 为空时返回全局最近记录。"""
-
-    def dispose(self) -> None:
-        """释放数据库连接池（关闭流程调用，可再次连接）。"""
 
 
 @runtime_checkable

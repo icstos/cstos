@@ -17,15 +17,38 @@ from __future__ import annotations
 from typing import NamedTuple
 
 import ui
-from cstos.view.project_management.ui_exports import SPACE, Column, Container, CrossAxisAlignment, FontWeight, Icon, Icons, ListView, Padding, Row, ScrollMode, Tag, Text, TextOverflow
 
-from cstos.models.project_management.dtos import Commit, Project, Remote, RemoteComparison
+from cstos.models.project_management.dtos import (
+    Commit,
+    Project,
+    Remote,
+    RemoteComparison,
+)
 from cstos.models.project_management.enums import CommitSide, Tone
+from cstos.view.hooks import use_view_model
 from cstos.view.project_management import design as T
 from cstos.view.project_management import widgets
-from cstos.view.hooks import use_view_model
-from cstos.view.project_management.dialogs import remote_delete_dialog, remote_form_dialog
+from cstos.view.project_management.dialogs import (
+    remote_delete_dialog,
+    remote_form_dialog,
+)
 from cstos.view.project_management.guard import guarded
+from cstos.view.project_management.ui_exports import (
+    SPACE,
+    Column,
+    Container,
+    CrossAxisAlignment,
+    FontWeight,
+    Icon,
+    Icons,
+    ListView,
+    Padding,
+    Row,
+    ScrollMode,
+    Tag,
+    Text,
+    TextOverflow,
+)
 from cstos.view.project_management.view_platform import use_notices
 from cstos.viewmodel.project_management.formatting import format_relative
 from cstos.viewmodel.project_management.pull_vm import PullState, PullViewModel

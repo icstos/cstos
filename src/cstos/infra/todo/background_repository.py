@@ -6,8 +6,6 @@
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 from sqlmodel import SQLModel, delete, select
 
 from cstos.infra.database import SqliteDatabase
@@ -18,13 +16,9 @@ from cstos.models.todo.background import (
     BackgroundJobDraft,
     BackgroundRun,
 )
+from cstos.models.todo.clock import utc_now
 
 __all__ = ["SqliteBackgroundRepository"]
-
-
-def _utc_now() -> datetime:
-    """带 UTC 时区的当前时间。"""
-    return datetime.now(UTC)
 
 
 class SqliteBackgroundRepository(BackgroundRepository):
@@ -81,10 +75,8 @@ class SqliteBackgroundRepository(BackgroundRepository):
             if job is None:
                 return None
             for key, value in changes.items():
-                if not hasattr(job, key):
-                    continue
                 setattr(job, key, value)
-            job.updated_at = _utc_now()
+            job.updated_at = utc_now()
             session.add(job)
             session.commit()
             session.refresh(job)
@@ -120,7 +112,3 @@ class SqliteBackgroundRepository(BackgroundRepository):
                 BackgroundRun.started_at.desc(), BackgroundRun.id.desc()
             ).limit(max(1, limit))
             return list(session.exec(statement).all())
-
-    def dispose(self) -> None:
-        """释放资源（空操作）：连接池归宿主数据库所有，仓储不单独关闭共享引擎。"""
-        return

@@ -11,7 +11,11 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from cstos.infra.project_management.protocols import SettingsPort
-from cstos.models.project_management.build_options import apply_values, clean_values, values_of
+from cstos.models.project_management.build_options import (
+    apply_values,
+    clean_values,
+    values_of,
+)
 from cstos.models.project_management.errors import SettingsError
 from cstos.models.project_management.settings import BuildSettings
 

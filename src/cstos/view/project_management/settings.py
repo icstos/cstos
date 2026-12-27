@@ -11,16 +11,45 @@ from collections.abc import Callable
 from typing import Any
 
 import ui
-from cstos.view.project_management.ui_exports import SPACE, Alignment, Column, Container, CrossAxisAlignment, FontWeight, FormRow, Icon, Icons, Padding, Row, ScrollMode, SelectBox, Switch, Text, TextField
 
-from cstos.models.project_management.build_options import BuildOption, OptionKind, groups_of, options_of
+from cstos.models.project_management.build_options import (
+    BuildOption,
+    OptionKind,
+    groups_of,
+    options_of,
+)
 from cstos.models.project_management.enums import Tone
+from cstos.view.hooks import use_view_model
 from cstos.view.project_management import design as T
 from cstos.view.project_management import widgets
-from cstos.view.hooks import use_view_model
 from cstos.view.project_management.guard import guarded
-from cstos.view.project_management.view_platform import FletPlatform, use_notices, use_platform_requests
-from cstos.viewmodel.project_management.settings_vm import SettingsState, SettingsViewModel
+from cstos.view.project_management.ui_exports import (
+    SPACE,
+    Alignment,
+    Column,
+    Container,
+    CrossAxisAlignment,
+    FontWeight,
+    FormRow,
+    Icon,
+    Icons,
+    Padding,
+    Row,
+    ScrollMode,
+    SelectBox,
+    Switch,
+    Text,
+    TextField,
+)
+from cstos.view.project_management.view_platform import (
+    FletPlatform,
+    use_notices,
+    use_platform_requests,
+)
+from cstos.viewmodel.project_management.settings_vm import (
+    SettingsState,
+    SettingsViewModel,
+)
 
 #: 分组 → 图标。用图标给一列卡片一个可扫读的锚点，标题不再是唯一的线索。
 _GROUP_ICONS: dict[str, str] = {

@@ -11,7 +11,7 @@
   所以月份之间可以互相比）。点月份标题跳回那个月。
 
 三种视图点同一样东西：点任务条 → 详情对话框，点空白处 / 「+N 更多」→ 当天的完整日程。
-条目的锚点与时刻规则全部来自 :mod:`cstos.models.agenda`，视图只负责画。
+条目的锚点与时刻规则全部来自 :mod:`cstos.models.todo.agenda`，视图只负责画。
 """
 from __future__ import annotations
 

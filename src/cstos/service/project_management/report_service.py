@@ -6,9 +6,12 @@ import logging
 from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 
+from cstos.infra.project_management.protocols import (
+    CommitRepository,
+    GitPort,
+    ProjectRepository,
+)
 from cstos.models.project_management.concurrency import offload
-from cstos.models.project_management.errors import GitError
-from cstos.infra.project_management.protocols import CommitRepository, GitPort, ProjectRepository
 from cstos.models.project_management.dtos import (
     CommitRow,
     Project,
@@ -17,6 +20,7 @@ from cstos.models.project_management.dtos import (
     Totals,
     TrendPoint,
 )
+from cstos.models.project_management.errors import GitError
 from cstos.models.project_management.settings import TREND_DAYS_DEFAULT, TREND_DAYS_MAX
 
 logger = logging.getLogger(__name__)

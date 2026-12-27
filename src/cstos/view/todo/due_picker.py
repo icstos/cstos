@@ -6,7 +6,7 @@
   直接键入筛选；范围由 :data:`~cstos.models.due.MINUTES_PER_DAY` 派生，不在
   这里重抄一遍数字。
 * **定时 / 全天** 是一对互斥分段：定时 = 日期 + 时刻（新任务的默认形态，截止时间
-  至分钟级）；全天 = 只到日期的截止（旧数据与“今天截止”那类语义）。
+  至分钟级）；全天 = 只到日期的截止。
 * 全天时两个下拉整体降灰（``disabled``），已在的值仍可读 —— 切回“定时”时
   原时刻还在，不会丢。
 
@@ -28,9 +28,8 @@ __all__ = [
     "MINUTE_OPTIONS",
     "TIME_BOX_WIDTH",
     "TimeSelector",
-    "hour_options",
-    "minute_options",
     "picked_int",
+    "time_box",
 ]
 
 #: 下拉框宽度：两位数 + 展开箭头 + 左右内边距（cs-ui 1.2 的 ``SelectBox`` 把箭头
@@ -49,16 +48,6 @@ MINUTE_OPTIONS: tuple[str, ...] = tuple(
 )
 
 
-def hour_options() -> tuple[str, ...]:
-    """小时下拉的候选项：``("00", "01", …, "23")``（显示文本即取值）。"""
-    return HOUR_OPTIONS
-
-
-def minute_options() -> tuple[str, ...]:
-    """分钟下拉的候选项：``("00", "01", …, "59")`` —— 每一分钟都选得到。"""
-    return MINUTE_OPTIONS
-
-
 def picked_int(event: ui.ControlEvent, fallback: int) -> int:
     """从下拉事件里取新值并转成整数；读不到或不是数字时退回 ``fallback``。
 
@@ -73,11 +62,11 @@ def picked_int(event: ui.ControlEvent, fallback: int) -> int:
         return fallback
 
 
-def _time_box(
+def time_box(
     options: tuple[str, ...],
     value: int,
     *,
-    disabled: bool,
+    disabled: bool = False,
     on_pick: Callable[[int], None],
 ) -> ui.Control:
     """一只小时 / 分钟下拉：当前值始终由外部传入（``UI = f(state)``）。"""
@@ -127,14 +116,14 @@ def TimeSelector(
                     size=ui.FONT_SIZE["small"],
                     color=TEXT_SECONDARY,
                 ),
-                _time_box(HOUR_OPTIONS, hour, disabled=all_day, on_pick=on_hour),
+                time_box(HOUR_OPTIONS, hour, disabled=all_day, on_pick=on_hour),
                 ui.Text(
                     ":",
                     size=ui.FONT_SIZE["body"],
                     weight=ui.FontWeight.W_600,
                     color=TEXT_SECONDARY,
                 ),
-                _time_box(MINUTE_OPTIONS, minute, disabled=all_day, on_pick=on_minute),
+                time_box(MINUTE_OPTIONS, minute, disabled=all_day, on_pick=on_minute),
                 ui.Container(expand=True),
                 SegmentedChoice(
                     (

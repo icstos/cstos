@@ -14,11 +14,23 @@ from collections.abc import Callable
 from typing import Any
 
 import ui
-from cstos.view.project_management.ui_exports import SPACE, Alignment, Border, Column, Container, CrossAxisAlignment, FontWeight, Icon, Icons, Row, Text
 
 from cstos.models.project_management.enums import Tone
 from cstos.view.project_management import design as T
 from cstos.view.project_management import widgets
+from cstos.view.project_management.ui_exports import (
+    SPACE,
+    Alignment,
+    Border,
+    Column,
+    Container,
+    CrossAxisAlignment,
+    FontWeight,
+    Icon,
+    Icons,
+    Row,
+    Text,
+)
 
 logger = logging.getLogger(__name__)
 

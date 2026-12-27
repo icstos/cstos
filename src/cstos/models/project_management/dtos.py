@@ -11,7 +11,11 @@ from datetime import date, datetime
 from pathlib import Path
 
 from cstos.models.project_management.enums import ChangeKind, CommitSide, Permission
-from cstos.models.project_management.settings import ARCHIVE_STAMP_FORMAT, ARCHIVE_SUFFIX_PREFIX, HISTORY_DIR_NAME
+from cstos.models.project_management.settings import (
+    ARCHIVE_STAMP_FORMAT,
+    ARCHIVE_SUFFIX_PREFIX,
+    HISTORY_DIR_NAME,
+)
 
 __all__ = [
     "ArchiveReport",

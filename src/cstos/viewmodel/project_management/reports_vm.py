@@ -11,7 +11,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
-from cstos.models.project_management.dtos import CommitRow, Project, Report, Totals, TrendPoint
+from cstos.models.project_management.dtos import (
+    CommitRow,
+    Project,
+    Report,
+    Totals,
+    TrendPoint,
+)
 from cstos.models.project_management.enums import Tone
 from cstos.models.project_management.settings import REPORT_ROW_LIMIT
 from cstos.service.project_management.report_service import ReportService

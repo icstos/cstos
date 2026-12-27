@@ -16,15 +16,20 @@ from __future__ import annotations
 from typing import Any
 
 import ui
-from cstos.view.project_management.ui_exports import SPACE, Column, Padding, TabAlignment
 
+from cstos.view.hooks import use_view_model
 from cstos.view.project_management import design as T
 from cstos.view.project_management import widgets
-from cstos.view.hooks import use_view_model
 from cstos.view.project_management.commit import CommitView
 from cstos.view.project_management.guard import guarded
 from cstos.view.project_management.pull import PullView
 from cstos.view.project_management.reports import ReportsView
+from cstos.view.project_management.ui_exports import (
+    SPACE,
+    Column,
+    Padding,
+    TabAlignment,
+)
 from cstos.view.project_management.view_platform import FletPlatform
 from cstos.viewmodel.project_management.app_vm import AppViewModel, VersionTab
 

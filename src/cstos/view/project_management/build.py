@@ -7,16 +7,33 @@
 from __future__ import annotations
 
 import ui
-from cstos.view.project_management.ui_exports import SPACE, Alignment, Column, Container, CrossAxisAlignment, FontWeight, Icon, Icons, ListView, Row, Switch, Text
 
 from cstos.models.project_management.dtos import TreeStats
 from cstos.models.project_management.enums import Tone
+from cstos.view.hooks import use_view_model
 from cstos.view.project_management import design as T
 from cstos.view.project_management import widgets
-from cstos.view.hooks import use_view_model
 from cstos.view.project_management.dialogs import archive_failed_dialog
 from cstos.view.project_management.guard import guarded
-from cstos.view.project_management.view_platform import FletPlatform, use_notices, use_platform_requests
+from cstos.view.project_management.ui_exports import (
+    SPACE,
+    Alignment,
+    Column,
+    Container,
+    CrossAxisAlignment,
+    FontWeight,
+    Icon,
+    Icons,
+    ListView,
+    Row,
+    Switch,
+    Text,
+)
+from cstos.view.project_management.view_platform import (
+    FletPlatform,
+    use_notices,
+    use_platform_requests,
+)
 from cstos.viewmodel.project_management.build_vm import BuildState, BuildViewModel
 from cstos.viewmodel.project_management.formatting import human_bytes
 

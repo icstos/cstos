@@ -180,7 +180,7 @@ class ApschedulerGateway(SchedulerGateway):
         try:
             scheduler.remove_all_jobs()
         except Exception:  # noqa: BLE001
-            pass
+            _log.debug("移除调度任务时出现异常（已忽略）", exc_info=True)
         try:
             if scheduler.running:
                 scheduler.shutdown(wait=False)

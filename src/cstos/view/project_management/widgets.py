@@ -12,11 +12,42 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 import ui
-from cstos.view.project_management.ui_exports import SPACE, Alignment, Border, BorderSide, Button, ButtonStyle, ButtonVariant, Colors, Column, Container, ControlState, CrossAxisAlignment, Divider, FontWeight, Icon, IconButton, Icons, ListView, MainAxisAlignment, Message, MetricCard, MouseCursor, Padding, Row, Shimmer, StyleType, Tag, Text, TextOverflow, VerticalDivider
 
 from cstos.models.project_management.dtos import Project
 from cstos.models.project_management.enums import Permission, Tone
 from cstos.view.project_management import design as T
+from cstos.view.project_management.ui_exports import (
+    SPACE,
+    Alignment,
+    Border,
+    BorderSide,
+    Button,
+    ButtonStyle,
+    ButtonVariant,
+    Colors,
+    Column,
+    Container,
+    ControlState,
+    CrossAxisAlignment,
+    Divider,
+    FontWeight,
+    Icon,
+    IconButton,
+    Icons,
+    ListView,
+    MainAxisAlignment,
+    Message,
+    MetricCard,
+    MouseCursor,
+    Padding,
+    Row,
+    Shimmer,
+    StyleType,
+    Tag,
+    Text,
+    TextOverflow,
+    VerticalDivider,
+)
 
 __all__ = [
     "busy_block",

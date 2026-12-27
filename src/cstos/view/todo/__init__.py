@@ -23,10 +23,7 @@ __all__ = ["TodoView"]
 
 def _page_loop(page: object) -> asyncio.AbstractEventLoop | None:
     """取当前页面事件循环；非桌面会话或测试替身取不到时返回 ``None``。"""
-    try:
-        loop = page.loop
-    except Exception:  # noqa: BLE001 - 无窗口环境不阻塞页面渲染
-        return None
+    loop = getattr(page, "loop", None)
     return loop if isinstance(loop, asyncio.AbstractEventLoop) else None
 
 

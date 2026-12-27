@@ -1,8 +1,8 @@
 """任务业务服务：编排仓储调用，承载校验、筛选与统计规则。
 
-不认识 SQLite，也不认识任何控件：构造时只拿到 :class:`~infra.ports.TaskRepository`
-抽象。搜索命中的文案来自 :mod:`models.constants` —— 与界面文案同源，避免"看得见却
-搜不到"的漂移；四象限的判定只在 :mod:`models.quadrant` 里有一份。
+不认识 SQLite，也不认识任何控件：构造时只拿到 :class:`~cstos.infra.todo.ports.TaskRepository`
+抽象。搜索命中的文案来自 :mod:`cstos.models.todo.constants` —— 与界面文案同源，避免"看得见却
+搜不到"的漂移；四象限的判定只在 :mod:`cstos.models.todo.quadrant` 里有一份。
 """
 from __future__ import annotations
 
@@ -41,7 +41,6 @@ def _cleaned_due(
     if due_date is None:
         return None, None
     return due_date, minute_floor(due_time)
-
 
 
 def _matches_search(task: Task, query: str) -> bool:
@@ -122,12 +121,8 @@ class TaskServiceImpl(TaskService):
             existing = self._repo.get(task_id)
             if existing is None:
                 return None
-            date_value = (
-                cleaned["due_date"] if "due_date" in cleaned else existing.due_date
-            )
-            time_value = (
-                cleaned["due_time"] if "due_time" in cleaned else existing.due_time
-            )
+            date_value = cleaned.get("due_date", existing.due_date)
+            time_value = cleaned.get("due_time", existing.due_time)
             date_value, time_value = _cleaned_due(date_value, time_value)
             if "due_date" in cleaned:
                 cleaned["due_date"] = date_value
@@ -166,13 +161,12 @@ class TaskServiceImpl(TaskService):
                 and task.status == TaskStatus.PENDING.value
             ]
         else:
-            filtered = []
-            for task in tasks:
-                if category != FilterStatus.ALL.value and task.category != category:
-                    continue
-                if status != FilterStatus.ALL.value and task.status != status:
-                    continue
-                filtered.append(task)
+            filtered = [
+                task
+                for task in tasks
+                if (category == FilterStatus.ALL.value or task.category == category)
+                and (status == FilterStatus.ALL.value or task.status == status)
+            ]
 
         if search_query.strip():
             filtered = [task for task in filtered if _matches_search(task, search_query)]

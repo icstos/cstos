@@ -3,7 +3,7 @@
 全部文案都在这里收口，视图只负责上色：同一个"今天 09:30 截止"不会在列表里叫一个
 名字、在别处又叫另一个名字。两套规则各有一张可复算的表：
 
-* **只到日期（全天）** —— "逾期 2 天 / 今天截止 / 明天截止 / 12月22日"，与升级前逐字一致；
+* **只到日期（全天）** —— "逾期 2 天 / 今天截止 / 明天截止 / 12月22日"；
 * **到分钟（定时）** —— "逾期 15 分钟 / 逾期 2 小时 / 今天 09:30 截止 / 明天 09:30 截止 /
   12月22日 09:30"，逾期按"不足 1 小时→分钟、不足 24 小时→小时、再长→天"分三档。
 
@@ -11,9 +11,9 @@
 """
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
-from cstos.models.todo.background import BackgroundJob
+from cstos.models.todo.background import BackgroundJob, schedule_spec
 from cstos.models.todo.constants import (
     INTERVAL_UNIT_LABEL,
     SCHEDULE_KIND_LABEL,
@@ -26,7 +26,6 @@ __all__ = [
     "format_clock",
     "format_date_label",
     "format_datetime_label",
-    "format_day_title",
     "format_due",
     "format_duration",
     "format_last_run",
@@ -63,13 +62,6 @@ def format_week_title(first: date, index: int) -> str:
     return f"{first.year}年{first.month}月的第{index}周"
 
 
-def format_day_title(day: date) -> str:
-    """时间轴卡片的标题：``12月13日``；跨年时补上年份。"""
-    if day.year == date.today().year:
-        return f"{day.month}月{day.day}日"
-    return f"{day.year}年{day.month}月{day.day}日"
-
-
 def format_weekday(day: date) -> str:
     """星期：``周日``；周末取稍重的语气交给视图上色。"""
     return f"周{_WEEKDAYS[day.weekday()]}"
@@ -81,17 +73,10 @@ def is_weekend(day: date) -> bool:
 
 
 def format_timestamp(moment: datetime) -> str:
-    """创建时间：库里存的是 UTC，这里换成本地时间显示，形如 ``2026/12/13 09:30``。
-
-    老数据可能是不带时区的值（历史版本用 ``datetime.utcnow()`` 写入），一律按
-    UTC 解释再换算 —— 不然亚洲时区的用户会看到"创建于 8 小时前"。
-    """
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
+    """创建时间：库里存 UTC，这里换成本地时间显示，形如 ``2026/12/13 09:30``。"""
     local = moment.astimezone()
     return (
-        f"{local.year}/{local.month:02d}/{local.day:02d} "
-        f"{local.hour:02d}:{local.minute:02d}"
+        f"{local.year}/{local.month:02d}/{local.day:02d} {format_clock(local.time())}"
     )
 
 
@@ -129,7 +114,7 @@ def _plain_moment(due: date, moment: time, today: date) -> str:
 
 
 def _format_date_only(due: date, *, done: bool, today: date) -> tuple[str, str]:
-    """只定日期的全天截止：与升级前逐字一致，老数据与新任务的全天选项共用。"""
+    """只定日期的全天截止文案。"""
     delta = (due - today).days
     if done or delta > 1:
         return _plain_date(due, today), "plain"
@@ -213,19 +198,16 @@ def format_due(
 
 def format_schedule(job: BackgroundJob) -> str:
     """后台任务调度规则的一句人话：``每 5 分钟`` / ``每天 09:00`` / ``2026年12月20日 09:30``。"""
-    try:
-        kind = ScheduleKind(job.schedule_kind)
-    except ValueError:
-        kind = ScheduleKind.INTERVAL
-    if kind is ScheduleKind.INTERVAL:
-        unit = INTERVAL_UNIT_LABEL.get(job.interval_unit, "分钟")
-        return f"每 {max(1, int(job.interval_value or 1))} {unit}"
-    if kind is ScheduleKind.DAILY:
-        moment = job.daily_time or time(9, 0)
+    spec = schedule_spec(job)
+    if spec.kind is ScheduleKind.INTERVAL:
+        unit = INTERVAL_UNIT_LABEL[spec.interval_unit.value]
+        return f"每 {spec.interval_value} {unit}"
+    if spec.kind is ScheduleKind.DAILY:
+        moment = spec.daily_time or time(9, 0)
         return f"{SCHEDULE_KIND_LABEL[ScheduleKind.DAILY.value]} {format_clock(moment)}"
-    if job.run_at is None:
+    if spec.run_at is None:
         return SCHEDULE_KIND_LABEL[ScheduleKind.ONCE.value]
-    return f"{SCHEDULE_KIND_LABEL[ScheduleKind.ONCE.value]} {format_datetime_label(job.run_at.date(), job.run_at.time())}"
+    return f"{SCHEDULE_KIND_LABEL[ScheduleKind.ONCE.value]} {format_datetime_label(spec.run_at.date(), spec.run_at.time())}"
 
 
 def format_next_run(moment: datetime | None, *, now: datetime | None = None) -> str:
@@ -233,7 +215,7 @@ def format_next_run(moment: datetime | None, *, now: datetime | None = None) -> 
     if moment is None:
         return ""
     current = now if now is not None else datetime.now()
-    clock = f"{moment.hour:02d}:{moment.minute:02d}"
+    clock = format_clock(moment.time())
     if moment.second:
         clock += f":{moment.second:02d}"
     day = moment.date()
@@ -250,21 +232,19 @@ def format_last_run(moment: datetime | None, *, now: datetime | None = None) -> 
     """最近一次运行时刻的贴切说法：``刚刚`` / ``3 分钟前`` / ``今天 09:30``。"""
     if moment is None:
         return ""
-    if moment.tzinfo is not None:
-        local = moment.astimezone().replace(tzinfo=None)
-    else:
-        local = moment
+    local = moment.astimezone().replace(tzinfo=None)
     current = now if now is not None else datetime.now()
     elapsed = max(0.0, (current - local).total_seconds())
     if elapsed < 60:
         return "刚刚"
     if elapsed < 3600:
         return f"{int(elapsed // 60)} 分钟前"
+    clock = format_clock(local.time())
     if elapsed < 86400 and local.date() == current.date():
-        return f"今天 {local.hour:02d}:{local.minute:02d}"
+        return f"今天 {clock}"
     if local.year == current.year:
-        return f"{local.month}月{local.day}日 {local.hour:02d}:{local.minute:02d}"
-    return f"{local.year}年{local.month}月{local.day}日 {local.hour:02d}:{local.minute:02d}"
+        return f"{local.month}月{local.day}日 {clock}"
+    return f"{local.year}年{local.month}月{local.day}日 {clock}"
 
 
 def format_duration(started_at: datetime, finished_at: datetime) -> str:

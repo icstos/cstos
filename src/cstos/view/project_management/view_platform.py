@@ -7,12 +7,17 @@ import logging
 from collections.abc import Callable
 
 import ui
-from cstos.view.project_management.ui_exports import Page
 
 from cstos.models.project_management.enums import Tone
 from cstos.view.project_management import widgets
+from cstos.view.project_management.ui_exports import Page
 from cstos.viewmodel.project_management.app_vm import AppViewModel
-from cstos.viewmodel.project_management.base import PlatformAction, PlatformRequest, Shortcut, ViewModel
+from cstos.viewmodel.project_management.base import (
+    PlatformAction,
+    PlatformRequest,
+    Shortcut,
+    ViewModel,
+)
 
 logger = logging.getLogger(__name__)
 

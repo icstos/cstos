@@ -12,11 +12,26 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 import ui
-from cstos.view.project_management.ui_exports import ICON_SIZE, RADIUS, SPACE, Animation, AnimationCurve, Border, BoxShadow, Colors, ColorValue, IconData, Icons, Text, TextStyle
-from cstos.view.project_management.ui_exports import tp
-from cstos.view.project_management.ui_exports import accent_soft, accent_text
 
 from cstos.models.project_management.enums import Tone
+from cstos.view.project_management.ui_exports import (
+    ICON_SIZE,
+    RADIUS,
+    SPACE,
+    Animation,
+    AnimationCurve,
+    Border,
+    BoxShadow,
+    Colors,
+    ColorValue,
+    IconData,
+    Icons,
+    Text,
+    TextStyle,
+    accent_soft,
+    accent_text,
+    tp,
+)
 
 # =========================================================================== 布局
 # 竖向节奏是一条递降的梯：页面 24 > 模块 20 > 卡片间 16 > 页签 12 > 字段 12。

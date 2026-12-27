@@ -14,8 +14,8 @@ from pathlib import Path
 from cstos.models.project_management.build_options import BUILD_OPTIONS
 from cstos.models.project_management.dtos import Project
 from cstos.models.project_management.enums import Tone
-from cstos.service.project_management.build_service import BuildService
 from cstos.models.project_management.errors import SettingsError
+from cstos.service.project_management.build_service import BuildService
 from cstos.service.project_management.settings_service import SettingsService
 from cstos.viewmodel.project_management.base import PlatformAction, ViewModel
 from cstos.viewmodel.project_management.build_vm import ToolInfo

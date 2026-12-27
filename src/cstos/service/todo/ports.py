@@ -1,7 +1,6 @@
 """服务层对外暴露的抽象接口。
 
 视图模型只依赖这里的 ``Protocol``，因此业务编排可以脱离 SQLite 与 UI 单独测试。
-方法名保持与迁移前一致，调用点只需换一层注入。
 """
 from __future__ import annotations
 

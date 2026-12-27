@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 from datetime import date, datetime, time
 
 import pytest
@@ -136,11 +135,11 @@ def test_overdue_and_agenda_placement() -> None:
     entry = entry_of(_task(2, "全天-立即做", due=day, urgency="high"))
     assert entry is not None and (entry.clock, entry.exact) == ("09:00", False)
 
-    legacy = [
+    all_day_tasks = [
         _task(1, "A", due=day, urgency="high", sort_order=0),
         _task(2, "B", due=day, urgency="high", sort_order=1),
     ]
-    assert [item.clock for item in entries_on(legacy, day)] == ["09:00", "09:30"]
+    assert [item.clock for item in entries_on(all_day_tasks, day)] == ["09:00", "09:30"]
 
     mixed = [
         _task(1, "精确 09:00", due=day, at=time(9, 0), urgency="high", sort_order=0),
@@ -153,38 +152,9 @@ def test_overdue_and_agenda_placement() -> None:
     assert unscheduled_count([timed, _task(9, "不限期")]) == 1
 
 
-def test_legacy_schema_upgrade_and_write_contract(tmp_path) -> None:
-    """旧库补列 + 写入契约：老行 due_time 为 NULL，新行按分钟规整并在清空日期时清时刻。"""
-    legacy_db = tmp_path / "legacy.db"
-    conn = sqlite3.connect(legacy_db)
-    conn.execute(
-        "CREATE TABLE tasks ("
-        "id INTEGER NOT NULL PRIMARY KEY, title VARCHAR(200) NOT NULL, "
-        "importance VARCHAR NOT NULL, urgency VARCHAR NOT NULL, "
-        "category VARCHAR NOT NULL, status VARCHAR NOT NULL, "
-        "labels VARCHAR(1000) NOT NULL, note VARCHAR(2000) NOT NULL, "
-        "sort_order INTEGER NOT NULL, due_date DATE, parent_id INTEGER, "
-        "created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, "
-        "completed_at DATETIME)"
-    )
-    conn.execute(
-        "INSERT INTO tasks (id, title, importance, urgency, category, status, "
-        "labels, note, sort_order, due_date, parent_id, created_at, updated_at, "
-        "completed_at) VALUES (1, '旧任务', 'high', 'low', 'work', 'pending', '', '', 0, "
-        "'2026-12-20', NULL, '2026-12-01 00:00:00', '2026-12-01 00:00:00', NULL)"
-    )
-    conn.commit()
-    conn.close()
-
-    database = SqliteDatabase(f"sqlite:///{legacy_db.as_posix()}")
-    repository = SqliteTaskRepository(database)
-    repository.initialize()
-    old = repository.get(1)
-    assert old is not None
-    assert old.due_time is None
-    assert old.due_date == date(2026, 12, 20)
-
-    service = TaskServiceImpl(repository)
+def test_due_time_write_contract(tmp_path) -> None:
+    """写入契约：时刻按分钟规整，清空日期时一并清掉时刻。"""
+    service = _service(tmp_path)
     created = service.create_task(
         TaskDraft(title="新任务", due_date=date(2026, 12, 20), due_time=time(9, 30, 45))
     )

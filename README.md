@@ -312,7 +312,7 @@ layers: their tables live in the shared SQLModel metadata (see Data Models), and
 database access, logging and exception hooks all reuse host facilities;
 `project_management_integration.py` and `todo_integration.py` only wire services
 on the host database and expose view-model factories. Existing databases pick up
-new tables, legacy columns and module records automatically.
+new tables and module records automatically.
 
 ### Customizing Theme
 

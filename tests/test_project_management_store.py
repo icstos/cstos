@@ -6,9 +6,9 @@ from datetime import datetime
 from pathlib import Path
 
 from cstos.infra.database import SqliteDatabase
-from cstos.models.project_management.entities import ProjectEntity
 from cstos.infra.project_management.project_repository import SqlProjectRepository
 from cstos.models.project_management.dtos import Change, GitStatus
+from cstos.models.project_management.entities import ProjectEntity
 from cstos.models.project_management.enums import Permission
 
 _OLD = datetime(2020, 1, 1, 9, 30)

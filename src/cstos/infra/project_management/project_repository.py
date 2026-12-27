@@ -12,8 +12,8 @@ from datetime import datetime
 from sqlmodel import Session, select
 
 from cstos.infra.database import SqliteDatabase
-from cstos.models.project_management.entities import ProjectEntity
 from cstos.models.project_management.dtos import GitStatus, Project, as_local_naive
+from cstos.models.project_management.entities import ProjectEntity
 from cstos.models.project_management.enums import Permission
 
 

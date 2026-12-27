@@ -13,9 +13,18 @@ from __future__ import annotations
 import logging
 import re
 
+from cstos.infra.project_management.protocols import (
+    GitPort,
+    ProjectRepository,
+    SystemShellPort,
+)
 from cstos.models.project_management.concurrency import offload
-from cstos.infra.project_management.protocols import GitPort, ProjectRepository, SystemShellPort
-from cstos.models.project_management.dtos import Project, PullOutcome, PullSnapshot, Remote
+from cstos.models.project_management.dtos import (
+    Project,
+    PullOutcome,
+    PullSnapshot,
+    Remote,
+)
 
 logger = logging.getLogger(__name__)
 

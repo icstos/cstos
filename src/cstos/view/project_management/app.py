@@ -12,20 +12,41 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import ui
-from cstos.view.project_management.ui_exports import SPACE, Border, BorderSide, Colors, Column, Container, CrossAxisAlignment, Divider, FontWeight, Icon, Icons, Padding, ProgressBar, Row, SafeArea, TextOverflow
-from cstos.view.project_management.ui_exports import truthy
 
 from cstos.models.project_management.enums import Tone
 from cstos.models.project_management.settings import APP_VERSION, SIDE_TITLE
+from cstos.view.hooks import use_view_model
 from cstos.view.project_management import design as T
 from cstos.view.project_management import widgets
-from cstos.view.hooks import use_view_model
 from cstos.view.project_management.build import BuildView
 from cstos.view.project_management.guard import guarded
 from cstos.view.project_management.projects import ProjectsView
 from cstos.view.project_management.settings import SettingsView
+from cstos.view.project_management.ui_exports import (
+    SPACE,
+    Border,
+    BorderSide,
+    Colors,
+    Column,
+    Container,
+    CrossAxisAlignment,
+    Divider,
+    FontWeight,
+    Icon,
+    Icons,
+    Padding,
+    ProgressBar,
+    Row,
+    SafeArea,
+    TextOverflow,
+    truthy,
+)
 from cstos.view.project_management.version import VersionView
-from cstos.view.project_management.view_platform import FletPlatform, use_notices, use_shortcuts
+from cstos.view.project_management.view_platform import (
+    FletPlatform,
+    use_notices,
+    use_shortcuts,
+)
 from cstos.viewmodel.project_management.app_vm import AppState, AppViewModel, Tab
 from cstos.viewmodel.project_management.formatting import format_relative
 

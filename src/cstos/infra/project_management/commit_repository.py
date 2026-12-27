@@ -14,8 +14,8 @@ from sqlalchemy import delete, func, update
 from sqlmodel import select
 
 from cstos.infra.database import SqliteDatabase
-from cstos.models.project_management.entities import CommitEntity
 from cstos.models.project_management.dtos import Commit, as_local_naive
+from cstos.models.project_management.entities import CommitEntity
 
 _SCALARS = select(
     CommitEntity.id,

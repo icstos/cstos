@@ -21,12 +21,6 @@ from pathlib import Path
 
 from cstos.infra.project_management.localpaths import is_git_repo
 from cstos.infra.project_management.protocols import CommandRunner
-from cstos.models.project_management.errors import (
-    CommandError,
-    CommandNotFound,
-    CommandTimeout,
-    GitError,
-)
 from cstos.models.project_management.dtos import (
     Change,
     CommandResult,
@@ -37,6 +31,12 @@ from cstos.models.project_management.dtos import (
     Remote,
     RemoteComparison,
     as_local_naive,
+)
+from cstos.models.project_management.errors import (
+    CommandError,
+    CommandNotFound,
+    CommandTimeout,
+    GitError,
 )
 from cstos.models.project_management.settings import GitSettings
 

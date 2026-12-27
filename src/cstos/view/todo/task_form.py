@@ -8,7 +8,7 @@
 截止时间为什么用一个"假输入框 + 日历与时刻对话框"，而不是现成的 ``DateInput`` /
 ``DateTimeInput``：这两个控件的面板挂在**页面浮层**，而 Flutter 的对话框是路由，永远画在
 浮层之上 —— 面板会整块藏在对话框背后（真机截图确认过）。所以这一行做成"看起来像单行
-输入框的可点区域"，点开再弹一个自带 ``ui.Calendar`` 与 :class:`~view.due_picker.TimeSelector`
+输入框的可点区域"，点开再弹一个自带 ``ui.Calendar`` 与 :class:`~cstos.view.todo.due_picker.TimeSelector`
 的小对话框：日历与时刻都在对话框里，层级天然正确，也和 Material 自带日期选择器的形态一致。
 
 对话框里的操作是"草稿 -> 完成才生效"：点日期只改草稿并留在对话框里（还要选时刻），
@@ -26,13 +26,12 @@
 它不含判断规则，因此不违反"视图无业务逻辑"。
 
 两个维度（重要度 / 紧急度）而不是一维优先级：这是艾森豪威尔矩阵的输入，象限由
-:mod:`models.quadrant` 统一派生，表单只负责收集两个取值，不做任何换算。
+:mod:`cstos.models.todo.quadrant` 统一派生，表单只负责收集两个取值，不做任何换算。
 """
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime
 
 import ui
 
@@ -43,172 +42,25 @@ from cstos.models.todo.quadrant import Level, Quadrant, levels_of
 from cstos.models.todo.task import Task
 from cstos.view.todo.design import CATEGORY_ICON
 from cstos.view.todo.due_picker import TimeSelector
-from cstos.view.todo.formatting import format_datetime_label, format_timestamp
+from cstos.view.todo.form_kit import (
+    CALENDAR_WIDTH,
+    FORM_WIDTH,
+    CalendarBuffer,
+    DueBuffer,
+    FormRegistry,
+    TextBuffer,
+    due_field,
+    form_row,
+    text_field,
+)
+from cstos.view.todo.formatting import format_timestamp
 from cstos.view.todo.segments import SegmentedChoice
 
-__all__ = [
-    "CALENDAR_WIDTH",
-    "FORM_LABEL_WIDTH",
-    "FORM_WIDTH",
-    "CalendarBuffer",
-    "DueBuffer",
-    "FormRegistry",
-    "TaskForm",
-    "TextBuffer",
-]
-
-#: 标签列宽：与 cs-ui ``FormRow`` 的默认值同值，每行叠起来左边缘才齐。
-FORM_LABEL_WIDTH: int = 96
-
-#: 表单宽度。控件一律铺满标签右侧，对话框宽度因此由这里定一次，
-#: 不会随某个字段的文案长短忽胖忽瘦。
-FORM_WIDTH: int = 460
-
-#: 单行控件高度：dense 文本框的自然高度。自绘的截止日外壳也取这个值，
-#: 一行高出一截，整张表单看着就像没做完。
-CONTROL_HEIGHT: int = 31
-
-#: 日期对话框的宽度（月历吃满它，时刻条也在同一列里）。
-#: 420 而不是 360：时刻条一行要放「图标 + 时间 + 两个 84 宽的下拉 + 冒号 + 定时/全天」
-#: —— cs-ui 1.2 的下拉自带展开箭头，360 会把两位数裁成一位（真机截图确认过）。
-CALENDAR_WIDTH: int = 420
+__all__ = ["TaskForm"]
 
 #: 新任务的默认落点：重要、但不紧急 —— 刚记下来的事多半还得挑时间做。
 DEFAULT_IMPORTANCE: str = Level.HIGH.value
 DEFAULT_URGENCY: str = Level.LOW.value
-
-
-def _border() -> dict[ui.ControlState, ui.OutlineInputBorder]:
-    """输入框描边（常规 / 聚焦两态）：与 cs-ui 输入类控件同一套。
-
-    每次现造一份而不是共用模块级字典 —— 控件初始化时若就地改写样式对象，
-    两个字段会互相染色。
-    """
-    return ui.outline_input(
-        ui.RADIUS["lg"],
-        ui.Colors.OUTLINE_VARIANT,
-        ui.Colors.PRIMARY,
-    )
-
-
-@dataclass(slots=True)
-class TextBuffer:
-    """文本框的临时缓冲：每次按键写这里，保存时读一次 ``value``。
-
-    刻意不走 ``use_state``（逐字回写会重渲染整棵控件树），也不依赖控件自身的
-    ``value``（渲染期重建时容易把光标顶回行首）。
-    """
-
-    value: str = ""
-
-
-@dataclass(slots=True)
-class DueBuffer:
-    """截止时间的取值出口：显示由 ``use_state`` 驱动，这里镜像最新值给保存用。
-
-    ``value`` 是本地纯日期（``None`` = 不限期）；``time`` 是当天的本地墙钟时刻
-    （``None`` = 只到日期的全天截止）。两者总是成对更新，不留"有时刻没日期"。
-    """
-
-    value: date | None = None
-    time: time | None = None
-
-
-@dataclass(slots=True)
-class CalendarBuffer:
-    """本次打开对话框所用的 :class:`ui.Calendar` 实例。
-
-    放进 ``use_ref`` 而不是每帧新建：日历自己记着"正在翻到哪个月"，表单因
-    选时分而重渲染时，新建实例会把视图拽回选中日期所在的月份。每次点开
-    截止时间时重建一颗，从当前截止日（或今天）开始看。
-    """
-
-    calendar: ui.Calendar | None = None
-
-
-type FormRegistry = dict[str, object]
-
-
-def _text_field(
-    buffer: TextBuffer,
-    hint: str,
-    *,
-    multiline: bool = False,
-    disabled: bool = False,
-) -> ui.TextField:
-    """一列文本输入：标签交给外层 FormRow，控件本身不带 label、也不锁宽度。"""
-    return ui.TextField(
-        value=buffer.value,
-        hint_text=hint,
-        multiline=multiline,
-        # 两行起：多行输入再高一点，整张表在最小窗口（560 高）里就装不下了
-        min_lines=2 if multiline else None,
-        dense=True,
-        filled=False,
-        disabled=disabled,
-        text_size=ui.FONT_SIZE["body"],
-        border=_border(),
-        hover_color=ui.state_layer("hover", role=ui.Colors.PRIMARY),
-        cursor_color=ui.Colors.PRIMARY,
-        selection_color=ui.Colors.with_opacity(0.24, ui.Colors.PRIMARY),
-        on_change=(
-            None
-            if disabled
-            else lambda event: setattr(buffer, "value", event.data or "")
-        ),
-    )
-
-
-def _due_field(
-    value: date | None, moment: time | None, on_click: Callable[[], None]
-) -> ui.Control:
-    """截止时间的外壳：长得和单行输入框一样，但整块可点。
-
-    用自绘容器而不是只读 ``TextField``：``TextField`` 会吞掉指针事件，点框体
-    没反应，只有尾巴上的图标能点 —— 那太考验运气了。
-    文案与悬停提示直接取 :func:`format_datetime_label`：定时任务写
-    ``2026年12月20日 09:30``，全天任务只写日期，与列表徽标、详情同一口径。
-    """
-    has_value = value is not None
-    text = (
-        format_datetime_label(value, moment)
-        if has_value
-        else "可选，点击选择日期与时间"
-    )
-    return ui.Container(
-        height=CONTROL_HEIGHT,
-        border_radius=ui.RADIUS["lg"],
-        border=ui.Border.all(1, ui.Colors.OUTLINE_VARIANT),
-        padding=ui.Padding.symmetric(horizontal=ui.SPACE["3"]),
-        alignment=ui.Alignment.CENTER_LEFT,
-        tooltip="选择截止时间",
-        on_click=lambda _: on_click(),
-        ink=True,
-        ink_color=ui.state_layer("hover", role=ui.Colors.PRIMARY),
-        content=ui.Row(
-            spacing=ui.SPACE["2"],
-            vertical_alignment=ui.CrossAxisAlignment.CENTER,
-            controls=[
-                ui.Text(
-                    text,
-                    size=ui.FONT_SIZE["body"],
-                    color=(
-                        ui.Colors.ON_SURFACE
-                        if has_value
-                        else ui.Colors.ON_SURFACE_VARIANT
-                    ),
-                    max_lines=1,
-                    overflow=ui.TextOverflow.ELLIPSIS,
-                    expand=True,
-                ),
-                ui.Icon(
-                    ui.Icons.CALENDAR_MONTH,
-                    size=18,
-                    color=ui.Colors.ON_SURFACE_VARIANT,
-                ),
-            ],
-        ),
-    )
 
 
 def _level_choice(
@@ -228,17 +80,6 @@ def _level_choice(
         ),
         selected=selected,
         on_change=on_change,
-    )
-
-
-def _row(label: str, control: ui.Control, *, required: bool = False) -> ui.Control:
-    """一行字段：左标签、右控件，纵向居中。写法只有这一处，每行共用。"""
-    return ui.FormRow(
-        label=label,
-        label_width=FORM_LABEL_WIDTH,
-        required=required,
-        control=control,
-        label_align=ui.CrossAxisAlignment.CENTER,
     )
 
 
@@ -276,7 +117,7 @@ def TaskForm(
         if task is not None and task.due_time is not None
         else default_due_time(datetime.now())
     )
-    # 全天：编辑老数据（只到日期）时原样呈现，不偷偷改成定时；新任务默认「定时」，
+    # 全天：编辑只到日期的任务时原样呈现，不偷偷改成定时；新任务默认「定时」，
     # 所以新建时只要一选日期，截止时间就精确到分钟。
     all_day, set_all_day = ui.use_state(
         task is not None and task.due_date is not None and task.due_time is None
@@ -396,30 +237,30 @@ def TaskForm(
     rows: list[ui.Control] = [
         *(
             [
-                _row(
+                form_row(
                     "父任务",
                     # 只读一行而不是另做样式：它和下面的字段左边缘对齐，
                     # "这条挂在谁下面"就写在表单最上面
-                    _text_field(TextBuffer(parent.title), "", disabled=True),
+                    text_field(TextBuffer(parent.title), "", disabled=True),
                 )
             ]
             if parent is not None
             else []
         ),
-        _row(
+        form_row(
             "任务标题",
-            _text_field(title, "例如：完成季度汇报草稿"),
+            text_field(title, "例如：完成季度汇报草稿"),
             required=True,
         ),
-        _row(
+        form_row(
             "重要度",
             _level_choice(IMPORTANCE_LABEL, importance, set_importance),
         ),
-        _row(
+        form_row(
             "紧急度",
             _level_choice(URGENCY_LABEL, urgency, set_urgency),
         ),
-        _row(
+        form_row(
             "分类",
             SegmentedChoice(
                 tuple(
@@ -434,23 +275,23 @@ def TaskForm(
                 on_change=set_category,
             ),
         ),
-        _row(
+        form_row(
             "截止时间",
-            _due_field(due_date, due_time, open_picker),
+            due_field(due_date, due_time, open_picker),
         ),
-        _row("标签", _text_field(labels, "可选，用逗号分隔，例如：紧急, 客户, 本周")),
-        _row(
+        form_row("标签", text_field(labels, "可选，用逗号分隔，例如：紧急, 客户, 本周")),
+        form_row(
             "备注",
-            _text_field(note, "可选，补充上下文、链接或验收标准…", multiline=True),
+            text_field(note, "可选，补充上下文、链接或验收标准…", multiline=True),
         ),
     ]
 
     if task is not None:
         # 创建时间是库里自动写的，只读展示；做成输入框是为了和其它行等高
         rows.append(
-            _row(
+            form_row(
                 "创建时间",
-                _text_field(
+                text_field(
                     TextBuffer(format_timestamp(task.created_at)), "", disabled=True
                 ),
             )

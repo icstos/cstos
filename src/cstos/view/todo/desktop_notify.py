@@ -8,12 +8,8 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any
 
-try:  # 缺少扩展时仍可运行，只是全部降级为应用内通知
-    from flet_notifications import Notifications
-except Exception:  # pragma: no cover - 依赖缺失时的容错分支
-    Notifications = None  # type: ignore[assignment]
+from flet_notifications import Notifications
 
 __all__ = ["DesktopNotifyBridge", "create_desktop_bridge"]
 
@@ -26,7 +22,7 @@ _MAX_NOTIFICATION_ID: int = 2_000_000_000
 class DesktopNotifyBridge:
     """对 ``flet_notifications.Notifications`` 的薄封装：权限只问一次、id 递增。"""
 
-    def __init__(self, service: Any) -> None:
+    def __init__(self, service: Notifications) -> None:
         self._service = service
         self._asked = False
         # 从时间戳起步，避免每次启动都从 1 开始而覆盖系统通知历史里的同 id 卡片
@@ -66,16 +62,14 @@ class DesktopNotifyBridge:
 
 
 def create_desktop_bridge() -> DesktopNotifyBridge | None:
-    """创建系统通知桥；扩展不可用或初始化失败时返回 ``None``。
+    """创建系统通知桥；当前平台不支持或初始化失败时返回 ``None``。
 
     必须在组件渲染期（有页面上下文）调用：``Notifications`` 构造时会自动向当前
     页面注册服务。
     """
-    if Notifications is None:
-        return None
     try:
         service = Notifications(windows_app_name="CSTOS")
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 - 平台不支持时降级为应用内通知
         _log.exception("初始化系统通知服务失败")
         return None
     return DesktopNotifyBridge(service)

@@ -29,6 +29,7 @@ from cstos.view.todo.design import (
 )
 from cstos.view.todo.dragdrop import DRAG_GROUP, DropIntent, dragged_task_id
 from cstos.view.todo.filter_bar import FilterBar
+from cstos.view.todo.form_kit import DueBuffer, FormRegistry
 from cstos.view.todo.formatting import format_today
 from cstos.view.todo.hooks import (
     use_background_alerts,
@@ -42,7 +43,7 @@ from cstos.view.todo.quadrants import QuadrantBoard
 from cstos.view.todo.search_bar import SearchBar
 from cstos.view.todo.segments import SegmentedChoice
 from cstos.view.todo.sidebar import Sidebar
-from cstos.view.todo.task_form import DueBuffer, FormRegistry, TaskForm
+from cstos.view.todo.task_form import TaskForm
 from cstos.view.todo.task_item import TaskRowItem
 from cstos.viewmodel.todo.ports import TodoViewModel
 

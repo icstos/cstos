@@ -19,7 +19,7 @@ import locale
 import logging
 import traceback
 from collections.abc import Callable
-from datetime import UTC, datetime, time
+from datetime import datetime, time
 from pathlib import Path
 
 from cstos._paths import project_root
@@ -35,6 +35,7 @@ from cstos.models.todo.background import (
     build_script_command,
     schedule_spec,
 )
+from cstos.models.todo.clock import utc_now
 from cstos.models.todo.enums import (
     IntervalUnit,
     JobKind,
@@ -55,11 +56,6 @@ class ScriptExecutionError(RuntimeError):
     def __init__(self, message: str, output: str) -> None:
         super().__init__(message)
         self.output = output
-
-
-def _utc_now() -> datetime:
-    """带 UTC 时区的当前时间。"""
-    return datetime.now(UTC)
 
 
 def clean_draft(draft: BackgroundJobDraft, *, now: datetime | None = None) -> BackgroundJobDraft:
@@ -163,7 +159,7 @@ class BackgroundServiceImpl(BackgroundService):
         self._started = False
         self._shutting_down = False
         self._running: set[int] = set()
-        self._active_tasks: dict[int, asyncio.Task[None] | None] = {}
+        self._active_tasks: dict[int, asyncio.Task[None]] = {}
         self._processes: dict[int, asyncio.subprocess.Process] = {}
         self._manual_tasks: set[asyncio.Task[None]] = set()
 
@@ -262,7 +258,7 @@ class BackgroundServiceImpl(BackgroundService):
             return
         self._shutting_down = True
         for task in list(self._active_tasks.values()):
-            if task is not None and not task.done():
+            if not task.done():
                 task.cancel()
         for task in list(self._manual_tasks):
             if not task.done():
@@ -273,10 +269,6 @@ class BackgroundServiceImpl(BackgroundService):
             self._scheduler.shutdown()
         except Exception:  # noqa: BLE001
             _log.debug("关闭调度器时出现异常（已忽略）", exc_info=True)
-        try:
-            self._repo.dispose()
-        except Exception:  # noqa: BLE001
-            _log.debug("释放数据库连接失败（已忽略）", exc_info=True)
         self._started = False
         self._manual_tasks.clear()
 
@@ -430,7 +422,7 @@ class BackgroundServiceImpl(BackgroundService):
             return
         self._running.add(job_id)
         self._active_tasks[job_id] = asyncio.current_task()
-        started_at = _utc_now()
+        started_at = utc_now()
         self._emit(
             BackgroundEvent(
                 BackgroundEventKind.STARTED, job_id=job_id, message="开始执行"
@@ -470,7 +462,7 @@ class BackgroundServiceImpl(BackgroundService):
             self._active_tasks.pop(job_id, None)
             self._processes.pop(job_id, None)
 
-        finished_at = _utc_now()
+        finished_at = utc_now()
         # 任务可能在执行期间被删除：不存在就只结束，不再写入孤儿记录
         if self._repo.get_job(job_id) is None:
             return

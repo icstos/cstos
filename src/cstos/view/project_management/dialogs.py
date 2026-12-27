@@ -10,12 +10,25 @@ from collections.abc import Callable
 from typing import Any
 
 import ui
-from cstos.view.project_management.ui_exports import SPACE, Alignment, Column, Container, CrossAxisAlignment, FontWeight, FormRow, Icon, Icons, Row, SelectBox, TextField
 
 from cstos.models.project_management.dtos import Project, Remote
 from cstos.models.project_management.enums import Permission, Tone
 from cstos.view.project_management import design as T
 from cstos.view.project_management import widgets
+from cstos.view.project_management.ui_exports import (
+    SPACE,
+    Alignment,
+    Column,
+    Container,
+    CrossAxisAlignment,
+    FontWeight,
+    FormRow,
+    Icon,
+    Icons,
+    Row,
+    SelectBox,
+    TextField,
+)
 from cstos.viewmodel.project_management.build_vm import ArchiveFailure
 from cstos.viewmodel.project_management.projects_vm import ProjectDraft
 from cstos.viewmodel.project_management.pull_vm import RemoteDraft

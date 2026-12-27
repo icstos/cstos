@@ -10,7 +10,14 @@ import asyncio
 import logging
 from dataclasses import dataclass, field, replace
 
-from cstos.models.project_management.dtos import ArchiveReport, BuildOutcome, BuildPlan, Project, Readiness, TreeStats
+from cstos.models.project_management.dtos import (
+    ArchiveReport,
+    BuildOutcome,
+    BuildPlan,
+    Project,
+    Readiness,
+    TreeStats,
+)
 from cstos.models.project_management.enums import Tone
 from cstos.service.project_management.build_service import BuildService
 from cstos.viewmodel.project_management.base import ViewModel

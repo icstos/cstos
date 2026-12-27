@@ -20,13 +20,14 @@ import shlex
 import shutil
 import sys
 from dataclasses import dataclass
-from datetime import UTC, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import TypedDict
 
 from sqlmodel import DateTime, Field, SQLModel
 
+from cstos.models.todo.clock import utc_now
 from cstos.models.todo.enums import (
     IntervalUnit,
     JobKind,
@@ -77,11 +78,6 @@ class BackgroundEventKind(StrEnum):
     FAILED = "failed"
 
 
-def _utc_now() -> datetime:
-    """带 UTC 时区的当前时间（SQLAlchemy 2 的 datetime 列要求 aware 值）。"""
-    return datetime.now(UTC)
-
-
 class BackgroundJob(SQLModel, table=True):
     """一条自定义后台任务（含调度规则与最近一次执行结果）。"""
 
@@ -117,8 +113,8 @@ class BackgroundJob(SQLModel, table=True):
     last_status: str = Field(default="")
     last_message: str = Field(default="", max_length=1000)
 
-    created_at: datetime = Field(default_factory=_utc_now, index=True)
-    updated_at: datetime = Field(default_factory=_utc_now)
+    created_at: datetime = Field(default_factory=utc_now, index=True)
+    updated_at: datetime = Field(default_factory=utc_now)
 
 
 class BackgroundRun(SQLModel, table=True):
@@ -132,8 +128,8 @@ class BackgroundRun(SQLModel, table=True):
     status: str = Field(default=RunStatus.SUCCESS.value)
     message: str = Field(default="", max_length=500)
     output: str = Field(default="", max_length=2000)
-    started_at: datetime = Field(default_factory=_utc_now)
-    finished_at: datetime = Field(default_factory=_utc_now)
+    started_at: datetime = Field(default_factory=utc_now)
+    finished_at: datetime = Field(default_factory=utc_now)
 
 
 @dataclass(frozen=True, slots=True)

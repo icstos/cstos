@@ -10,16 +10,36 @@ from collections.abc import Callable
 from typing import Any
 
 import ui
-from cstos.view.project_management.ui_exports import SPACE, Column, Container, CrossAxisAlignment, Icons, MainAxisAlignment, PopupMenuButton, PopupMenuItem, ResponsiveRow, Row, ScrollMode, SelectBox, Tag, Text, TextField, TextOverflow
-from cstos.view.project_management.ui_exports import truthy
 
 from cstos.models.project_management.dtos import Project
 from cstos.models.project_management.enums import Tone
 from cstos.view.hooks import use_view_model
 from cstos.view.project_management import design as T
 from cstos.view.project_management import widgets
-from cstos.view.project_management.dialogs import delete_project_dialog, project_form_dialog
+from cstos.view.project_management.dialogs import (
+    delete_project_dialog,
+    project_form_dialog,
+)
 from cstos.view.project_management.guard import guarded
+from cstos.view.project_management.ui_exports import (
+    SPACE,
+    Column,
+    Container,
+    CrossAxisAlignment,
+    Icons,
+    MainAxisAlignment,
+    PopupMenuButton,
+    PopupMenuItem,
+    ResponsiveRow,
+    Row,
+    ScrollMode,
+    SelectBox,
+    Tag,
+    Text,
+    TextField,
+    TextOverflow,
+    truthy,
+)
 from cstos.view.project_management.view_platform import (
     FletPlatform,
     use_notices,

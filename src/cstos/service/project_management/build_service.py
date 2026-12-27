@@ -9,8 +9,14 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from cstos.infra.project_management.protocols import (
+    FileSystemPort,
+    LineSink,
+    PackagerPort,
+    PhaseSink,
+    SystemShellPort,
+)
 from cstos.models.project_management.concurrency import offload
-from cstos.infra.project_management.protocols import FileSystemPort, LineSink, PackagerPort, PhaseSink, SystemShellPort
 from cstos.models.project_management.dtos import (
     ArchiveReport,
     BuildOutcome,

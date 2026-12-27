@@ -10,7 +10,6 @@ import logging
 from collections.abc import Callable
 from pathlib import Path
 
-from cstos.models.project_management.concurrency import gather_limited, offload
 from cstos.infra.project_management.protocols import (
     CommitRepository,
     GitPort,
@@ -18,6 +17,7 @@ from cstos.infra.project_management.protocols import (
     ProjectRepository,
     SystemShellPort,
 )
+from cstos.models.project_management.concurrency import gather_limited, offload
 from cstos.models.project_management.dtos import GitStatus, Project
 from cstos.models.project_management.enums import Permission
 

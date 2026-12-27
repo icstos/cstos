@@ -1,10 +1,9 @@
 """领域枚举：任务属性、筛选档位、视图模式与反馈语气。
 
 统一用 :class:`enum.StrEnum`（Python 3.11+）：既是强类型常量，又保持字符串语义，
-写库、做字典键、拼文案时不需要 ``.value`` 来回转换。字符串取值与迁移前逐字一致，
-旧库里的 ``"pending"`` 无需翻译。
+写库、做字典键、拼文案时不需要 ``.value`` 来回转换。
 
-轻重判断不在本模块 —— 重要度 / 紧急度与四象限见 :mod:`cstos.models.quadrant`。
+轻重判断不在本模块 —— 重要度 / 紧急度与四象限见 :mod:`cstos.models.todo.quadrant`。
 """
 from __future__ import annotations
 

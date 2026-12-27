@@ -10,15 +10,36 @@
 from __future__ import annotations
 
 import ui
-from cstos.view.project_management.ui_exports import SPACE, Alignment, Column, Container, CrossAxisAlignment, FontWeight, FormRow, Icons, ListView, MainAxisAlignment, Padding, Row, Switch, Text, TextField, TextOverflow
 
 from cstos.models.project_management.dtos import Change, Project
 from cstos.models.project_management.enums import ChangeKind, Tone
+from cstos.view.hooks import use_view_model
 from cstos.view.project_management import design as T
 from cstos.view.project_management import widgets
-from cstos.view.hooks import use_view_model
 from cstos.view.project_management.guard import guarded
-from cstos.view.project_management.view_platform import FletPlatform, use_notices, use_platform_requests
+from cstos.view.project_management.ui_exports import (
+    SPACE,
+    Alignment,
+    Column,
+    Container,
+    CrossAxisAlignment,
+    FontWeight,
+    FormRow,
+    Icons,
+    ListView,
+    MainAxisAlignment,
+    Padding,
+    Row,
+    Switch,
+    Text,
+    TextField,
+    TextOverflow,
+)
+from cstos.view.project_management.view_platform import (
+    FletPlatform,
+    use_notices,
+    use_platform_requests,
+)
 from cstos.viewmodel.project_management.commit_vm import CommitState, CommitViewModel
 
 _PANE_WIDTH = 300

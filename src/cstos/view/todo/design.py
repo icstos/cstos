@@ -6,7 +6,7 @@
 2. **cs-ui 语义三档**（``semantic_text`` / ``semantic`` / ``on_semantic``）—— 文字取 text 档、实底取 fill 档、实底上的字取 on 档，避免同一个绿出现五种色值。
 
 间距 / 圆角 / 字号不在这里定义 —— 组件直接读 ``ui.SPACE`` / ``ui.RADIUS`` /
-``ui.FONT_SIZE``，少一层转发就少一处漂移。中文文案来自 :mod:`models.constants`，
+``ui.FONT_SIZE``，少一层转发就少一处漂移。中文文案来自 :mod:`cstos.models.todo.constants`，
 这里只负责把它们配上颜色与图标。
 
 主题主色、窗口尺寸与明暗模式由宿主统一配置（设置页可改），本模块不重复定义；
@@ -18,12 +18,10 @@ from __future__ import annotations
 
 import ui
 
-from cstos.models.todo.constants import CATEGORY_LABEL
 from cstos.models.todo.enums import Category, JobKind
 from cstos.models.todo.quadrant import Quadrant
 
 __all__ = [
-    "BORDER_SUBTLE",
     "CALENDAR_CHIP_ALPHA",
     "CALENDAR_CHIP_HOVER_ALPHA",
     "CALENDAR_LINE",
@@ -49,12 +47,10 @@ __all__ = [
     "SIDEBAR_TITLE_SIZE",
     "SIDEBAR_WIDTH",
     "SUCCESS_FILL",
-    "SUCCESS_ON",
     "SUCCESS_TEXT",
     "TEXT_MUTED",
     "TEXT_PRIMARY",
     "TEXT_SECONDARY",
-    "category_label",
     "quadrant_tint",
 ]
 
@@ -71,13 +67,11 @@ SIDEBAR_SELECTED_BAR: int = 3
 TEXT_PRIMARY: str = ui.Colors.ON_SURFACE
 TEXT_SECONDARY: str = ui.Colors.ON_SURFACE_VARIANT
 TEXT_MUTED: str = ui.overlay(0.55)
-BORDER_SUBTLE: str = ui.Colors.OUTLINE_VARIANT
 #: M3 角色没有 success，完成态走 cs-ui 的语义文字档（对比度已解算）。
 SUCCESS_TEXT: str = ui.semantic_text("success")
-#: 完成态的三档语义色：文字 / 实底 / 实底上的字。日历里的"做完的事"统一用它，
+#: 完成态实底色：日历里的"做完的事"统一用它，
 #: 和列表的勾选、页头的百分比环是同一种绿。
 SUCCESS_FILL: str = ui.semantic("success")
-SUCCESS_ON: str = ui.on_semantic("success")
 
 #: 日历：任务条底色取所属象限色 7% —— 与四象限卡片的 5.5% 同一支色，略重一点，
 #: 因为它只有 40px 高、还要压住一行字。左侧 3px 的实色竖条负责"一眼分辨类型"。
@@ -174,8 +168,3 @@ DUE_ICON: dict[str, str] = {
     "soon": ui.Icons.EVENT_OUTLINED,
     "plain": ui.Icons.EVENT_OUTLINED,
 }
-
-
-def category_label(value: str) -> str:
-    """取分类展示名；未知值退回原名，不让脏数据把界面打崩。"""
-    return CATEGORY_LABEL.get(value, value)

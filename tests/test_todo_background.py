@@ -161,7 +161,6 @@ def test_background_repository_on_shared_database(tmp_path: Path) -> None:
     assert repo.delete_job(job.id or 0) is True
     assert repo.list_runs() == []
     assert repo.delete_job(999) is False
-    repo.dispose()
 
 
 def test_background_service_scheduling_execution_and_cleanup(

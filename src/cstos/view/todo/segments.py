@@ -21,16 +21,6 @@ __all__ = ["ChoiceHandler", "SegmentedChoice"]
 type ChoiceHandler = Callable[[str], None]
 
 
-def _picked(event: ui.ControlEvent) -> list[str]:
-    """取选中值：``e.data``（选中值列表）优先，拿不到再读控件的 ``selected`` 集合。
-
-    flet 1.2 / cs-ui 1.2 起 ``SegmentedButton.selected`` 就是 ``set[str]``，
-    回调载荷仍是列表；两条路径都按可迭代对象归一成列表，不再猜版本。
-    """
-    values = event.data or getattr(event.control, "selected", None) or ()
-    return [str(item) for item in values]
-
-
 def SegmentedChoice(
     items: Sequence[tuple[str, str, ui.IconData | None]],
     selected: str,
@@ -51,9 +41,10 @@ def SegmentedChoice(
     """
 
     def handle(event: ui.ControlEvent) -> None:
-        values = _picked(event)
+        # 回调载荷就是当前选中值列表；单选模式下取第一项即可。
+        values = event.data or ()
         if values:
-            on_change(values[0])
+            on_change(str(values[0]))
 
     return ui.SegmentedButton(
         segments=[

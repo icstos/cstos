@@ -14,9 +14,18 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 
-from cstos.models.project_management.dtos import GitStatus, Project, Remote, RemoteComparison
+from cstos.models.project_management.dtos import (
+    GitStatus,
+    Project,
+    Remote,
+    RemoteComparison,
+)
 from cstos.models.project_management.enums import Tone
-from cstos.service.project_management.pull_service import PullService, remote_name_issue, remote_url_issue
+from cstos.service.project_management.pull_service import (
+    PullService,
+    remote_name_issue,
+    remote_url_issue,
+)
 from cstos.viewmodel.project_management.base import ViewModel
 
 logger = logging.getLogger(__name__)

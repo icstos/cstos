@@ -4,7 +4,7 @@
 父任务标题后面多一枚 ``1/3`` 的进度角标。这样一眼就能看出"哪条属于谁"，
 不必再画树线。
 
-拖拽交给 :mod:`view.dragdrop` 的 :class:`~cstos.view.dragdrop.DragRow`：
+拖拽交给 :mod:`cstos.view.todo.dragdrop` 的 :class:`~cstos.view.todo.dragdrop.DragRow`：
 拖到某条的上沿 = 排到它前面，拖到它身上 = 收成子任务，拖到底部空白 = 独立任务。
 能抓的是行首那一整条左侧区域（手柄图标 + 行首留白），不是图标那一小块。
 
@@ -21,6 +21,7 @@ from cstos.models.todo.enums import TaskStatus
 from cstos.models.todo.state import TaskRow
 from cstos.view.hooks import hover_entered
 from cstos.view.todo.badges import badge, category_badge, due_badge, progress_badge
+from cstos.view.todo.controls import icon_action
 from cstos.view.todo.design import (
     QUADRANT_COLOR,
     SUCCESS_TEXT,
@@ -167,7 +168,7 @@ def TaskRowItem(
                             if labels
                             else []
                         ),
-                        _action(
+                        icon_action(
                             (
                                 ui.Icons.FORMAT_INDENT_DECREASE
                                 if row.is_subtask
@@ -180,8 +181,8 @@ def TaskRowItem(
                                 else (lambda _: on_add_child(task.id))
                             ),
                         ),
-                        _action(ui.Icons.EDIT_OUTLINED, "编辑", lambda _: on_edit(task.id)),
-                        _action(
+                        icon_action(ui.Icons.EDIT_OUTLINED, "编辑", lambda _: on_edit(task.id)),
+                        icon_action(
                             ui.Icons.DELETE_OUTLINE, "删除", lambda _: on_delete(task.id)
                         ),
                     ],
@@ -234,16 +235,4 @@ def TaskRowItem(
         on_drop=on_drop,
         # 点在上沿那条落在带上时，和点行身一样进编辑 —— 不留看不见的死区
         on_tap=lambda: on_edit(task.id),
-    )
-
-
-def _action(icon: str, tooltip: str, on_click: Callable[[object], None]) -> ui.Control:
-    """行末图标按钮：统一尺寸与留白，避免几枚按钮大小不一。"""
-    return ui.IconButton(
-        icon=icon,
-        icon_color=TEXT_SECONDARY,
-        icon_size=ui.ICON_SIZE["md"],
-        tooltip=tooltip,
-        on_click=on_click,
-        style=ui.ButtonStyle(padding=ui.Padding.all(6)),
     )

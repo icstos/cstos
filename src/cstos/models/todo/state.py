@@ -75,9 +75,7 @@ class AppState:
     editing_id: int | None = None
     form_seed: FormSeed = FormSeed()
     delete_id: int | None = None
-    #: 日历：正在看的月份（当月 1 号）与正在看的那一天。分开存是因为翻月不必选日，
-    #: 翻过去只是"看看那个月有什么"，选日才换右侧的时间轴。
-    #: 日历的锚点日：月视图看它所在的月、周视图看它所在的周、年视图看它所在的年。
+    #: 日历锚点日：月视图看它所在的月、周视图看它所在的周、年视图看它所在的年；
     #: 三种粒度共用一个锚点，切换粒度时不会"跳回今天"。
     calendar_anchor: date = field(default_factory=date.today)
     calendar_mode: CalendarMode = CalendarMode.MONTH

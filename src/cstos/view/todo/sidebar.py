@@ -21,8 +21,8 @@ from dataclasses import dataclass
 import ui
 
 from cstos.models.todo.enums import Section
-from cstos.view.todo import design as T
 from cstos.view.hooks import hover_entered
+from cstos.view.todo import design as T
 
 __all__ = ["SIDE_TITLE", "NavItem", "Sidebar", "menu_items"]
 

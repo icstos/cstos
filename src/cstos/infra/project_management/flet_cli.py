@@ -14,11 +14,16 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from cstos.models.project_management.concurrency import offload
 from cstos.infra.project_management.localfs import remove_tree
-from cstos.infra.project_management.protocols import CommandRunner, LineSink, PhaseSink
 from cstos.infra.project_management.process import utf8_env
-from cstos.models.project_management.dtos import BuildOutcome, BuildPlan, CommandResult, format_argv
+from cstos.infra.project_management.protocols import CommandRunner, LineSink, PhaseSink
+from cstos.models.project_management.concurrency import offload
+from cstos.models.project_management.dtos import (
+    BuildOutcome,
+    BuildPlan,
+    CommandResult,
+    format_argv,
+)
 from cstos.models.project_management.errors import BuildError, CommandError
 from cstos.models.project_management.settings import BuildSettings, SettingsProvider
 

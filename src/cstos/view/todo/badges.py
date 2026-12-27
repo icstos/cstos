@@ -1,18 +1,14 @@
 """行内徽标：列表行与四象限卡片共用同一套小角标。
 
 同一个"截止日""分类""象限"在两种视图里必须长得一样 —— 否则切一次视图就要重新
-认一遍颜色。这里只做视觉投影：文案来自 :mod:`models.constants`，颜色与图标来自
-:mod:`view.design`，不含任何判断。
+认一遍颜色。这里只做视觉投影：文案来自 :mod:`cstos.models.todo.constants`，颜色与图标来自
+:mod:`cstos.view.todo.design`，不含任何判断。
 """
 from __future__ import annotations
 
 import ui
 
-from cstos.models.todo.constants import (
-    CATEGORY_LABEL,
-    QUADRANT_HINT,
-    QUADRANT_LABEL,
-)
+from cstos.models.todo.constants import CATEGORY_LABEL
 from cstos.models.todo.enums import TaskStatus
 from cstos.models.todo.task import Task
 from cstos.view.todo.design import (
@@ -20,9 +16,6 @@ from cstos.view.todo.design import (
     CATEGORY_ICON,
     DUE_COLOR,
     DUE_ICON,
-    QUADRANT_COLOR,
-    QUADRANT_ICON,
-    TEXT_SECONDARY,
 )
 from cstos.view.todo.formatting import format_datetime_label, format_due
 
@@ -31,7 +24,6 @@ __all__ = [
     "category_badge",
     "due_badge",
     "progress_badge",
-    "quadrant_badge",
 ]
 
 
@@ -75,21 +67,6 @@ def category_badge(task: Task) -> ui.Control:
     )
 
 
-def quadrant_badge(task: Task) -> ui.Control:
-    """象限角标：名字本身就是下一步动作，悬停给出"为什么"。
-
-    已完成的任务一律转成次级色 —— 事情都做完了，"立即做"再红也只是噪音。
-    """
-    quadrant = task.quadrant.value
-    done = task.status == TaskStatus.COMPLETED.value
-    return badge(
-        QUADRANT_LABEL[quadrant],
-        TEXT_SECONDARY if done else QUADRANT_COLOR[quadrant],
-        icon=QUADRANT_ICON[quadrant],
-        tooltip=QUADRANT_HINT[quadrant],
-    )
-
-
 def progress_badge(done: int, total: int, color: str) -> ui.Control:
     """子任务进度角标：``1/3``，悬停说清是哪一边的数。
 
@@ -112,7 +89,7 @@ def due_badge(task: Task) -> ui.Control:
     """截止时间角标：文案说"今天 18:00 截止 / 逾期 2 小时"，悬停给出完整日期与时刻。
 
     语气只影响颜色与图标；已完成的任务一律转成 muted —— 已经做完的事再喊
-    "逾期"只是噪音。只定日期的全天任务文案与升级前逐字一致。
+    "逾期"只是噪音。
     """
     due = task.due_date
     assert due is not None  # 调用点已判过空，这里只为类型收窄

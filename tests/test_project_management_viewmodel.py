@@ -9,7 +9,12 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime
 
-from cstos.models.project_management.dtos import Change, CommitOutcome, GitStatus, Project
+from cstos.models.project_management.dtos import (
+    Change,
+    CommitOutcome,
+    GitStatus,
+    Project,
+)
 from cstos.models.project_management.enums import Tone
 from cstos.viewmodel.project_management.base import ViewModel
 from cstos.viewmodel.project_management.commit_vm import CommitState, CommitViewModel

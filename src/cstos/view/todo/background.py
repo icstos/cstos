@@ -29,6 +29,7 @@ from cstos.models.todo.enums import JobKind, RunStatus
 from cstos.view.hooks import hover_entered
 from cstos.view.todo.background_form import BackgroundTaskForm, build_background_draft
 from cstos.view.todo.badges import badge
+from cstos.view.todo.controls import icon_action
 from cstos.view.todo.design import (
     JOB_KIND_COLOR,
     JOB_KIND_ICON,
@@ -37,6 +38,7 @@ from cstos.view.todo.design import (
     TEXT_PRIMARY,
     TEXT_SECONDARY,
 )
+from cstos.view.todo.form_kit import FormRegistry
 from cstos.view.todo.formatting import (
     format_duration,
     format_last_run,
@@ -46,7 +48,6 @@ from cstos.view.todo.formatting import (
     format_today,
 )
 from cstos.view.todo.segments import SegmentedChoice
-from cstos.view.todo.task_form import FormRegistry
 
 __all__ = ["BackgroundActions", "BackgroundJobRow", "BackgroundPage", "HistoryDialog"]
 
@@ -139,18 +140,6 @@ def _last_result_line(job: BackgroundJob) -> ui.Control | None:
     )
 
 
-def _action(icon: str, tooltip: str, on_click: Callable[[object], None]) -> ui.Control:
-    """行末图标按钮：与任务行的操作按钮同一尺寸与留白。"""
-    return ui.IconButton(
-        icon=icon,
-        icon_color=TEXT_SECONDARY,
-        icon_size=ui.ICON_SIZE["md"],
-        tooltip=tooltip,
-        on_click=on_click,
-        style=ui.ButtonStyle(padding=ui.Padding.all(6)),
-    )
-
-
 @ui.component
 def BackgroundJobRow(view: BackgroundJobView, *, actions: BackgroundActions) -> ui.Control:
     """一条后台任务卡片。"""
@@ -214,24 +203,24 @@ def BackgroundJobRow(view: BackgroundJobView, *, actions: BackgroundActions) -> 
     actions_row: list[ui.Control] = []
     if not job.finished:
         actions_row.append(
-            _action(
+            icon_action(
                 ui.Icons.PLAY_CIRCLE_OUTLINE,
                 "立即运行",
                 lambda _: actions.run_now(job_id),
             )
         )
         actions_row.append(
-            _action(
+            icon_action(
                 ui.Icons.PAUSE if not job.paused else ui.Icons.PLAY_ARROW,
                 "恢复任务" if job.paused else "暂停任务",
                 lambda _: actions.toggle_pause(job_id),
             )
         )
     actions_row.append(
-        _action(ui.Icons.HISTORY, "运行记录", lambda _: actions.open_history(job_id))
+        icon_action(ui.Icons.HISTORY, "运行记录", lambda _: actions.open_history(job_id))
     )
     actions_row.append(
-        _action(ui.Icons.DELETE_OUTLINE, "删除", lambda _: actions.request_delete(job_id))
+        icon_action(ui.Icons.DELETE_OUTLINE, "删除", lambda _: actions.request_delete(job_id))
     )
 
     last_result = _last_result_line(job)

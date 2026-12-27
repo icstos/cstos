@@ -1,8 +1,8 @@
 """新建后台任务表单：名称、形态、调度规则与各形态专属字段。
 
-排版与 :mod:`cstos.view.task_form` 同一套语言：每行一个 :class:`ui.FormRow`，
-标签在左、控件在右；文本输入用 :class:`TextBuffer` 暂存（不逐字触发整棵控件树
-重渲染），保存按钮从外层登记表读最新值。
+排版与 :mod:`cstos.view.todo.form_kit` 同一套语言：每行一个 :class:`ui.FormRow`，
+标签在左、控件在右；文本输入用 :class:`~cstos.view.todo.form_kit.TextBuffer` 暂存
+（不逐字触发整棵控件树重渲染），保存按钮从外层登记表读最新值。
 
 调度规则按形态变化：
 
@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import date, datetime, time
 
 import ui
@@ -30,28 +29,24 @@ from cstos.view.todo.design import JOB_KIND_ICON, TEXT_MUTED
 from cstos.view.todo.due_picker import (
     HOUR_OPTIONS,
     MINUTE_OPTIONS,
-    TIME_BOX_WIDTH,
-    picked_int,
+    time_box,
 )
-from cstos.view.todo.formatting import format_datetime_label
-from cstos.view.todo.segments import SegmentedChoice
-from cstos.view.todo.task_form import (
+from cstos.view.todo.form_kit import (
     CALENDAR_WIDTH,
-    CONTROL_HEIGHT,
-    FORM_LABEL_WIDTH,
     FORM_WIDTH,
+    CalendarBuffer,
     FormRegistry,
     TextBuffer,
+    form_row,
+    moment_field,
+    text_field,
 )
+from cstos.view.todo.segments import SegmentedChoice
 
 __all__ = [
-    "BACKGROUND_FORM_WIDTH",
     "BackgroundTaskForm",
     "build_background_draft",
 ]
-
-#: 与任务表单同宽，两个对话框打开时不会看出两套尺寸。
-BACKGROUND_FORM_WIDTH: int = FORM_WIDTH
 
 _KIND_ITEMS: tuple[tuple[str, str, ui.IconData | None], ...] = tuple(
     (
@@ -71,58 +66,6 @@ _UNIT_ITEMS: tuple[tuple[str, str, ui.IconData | None], ...] = tuple(
 )
 
 
-@dataclass(slots=True)
-class _CalendarSlot:
-    """本次打开的时刻选择器所用的日历实例（避免重渲染把月份拽回今天）。"""
-
-    calendar: ui.Calendar | None = None
-
-
-def _border() -> dict[ui.ControlState, ui.OutlineInputBorder]:
-    """输入框描边（常规 / 聚焦两态）：与 cs-ui 输入控件同一套。"""
-    return ui.outline_input(
-        ui.RADIUS["lg"],
-        ui.Colors.OUTLINE_VARIANT,
-        ui.Colors.PRIMARY,
-    )
-
-
-def _input_field(
-    buffer: TextBuffer,
-    hint: str,
-    *,
-    multiline: bool = False,
-    width: int | None = None,
-) -> ui.TextField:
-    """一列文本输入；标签交给外层 FormRow，控件本身不带 label。"""
-    return ui.TextField(
-        value=buffer.value,
-        hint_text=hint,
-        multiline=multiline,
-        min_lines=2 if multiline else None,
-        dense=True,
-        filled=False,
-        width=width,
-        text_size=ui.FONT_SIZE["body"],
-        border=_border(),
-        hover_color=ui.state_layer("hover", role=ui.Colors.PRIMARY),
-        cursor_color=ui.Colors.PRIMARY,
-        selection_color=ui.Colors.with_opacity(0.24, ui.Colors.PRIMARY),
-        on_change=lambda event: setattr(buffer, "value", event.data or ""),
-    )
-
-
-def _row(label: str, control: ui.Control, *, required: bool = False) -> ui.Control:
-    """一行字段：左标签、右控件，写法只有这一处。"""
-    return ui.FormRow(
-        label=label,
-        label_width=FORM_LABEL_WIDTH,
-        required=required,
-        control=control,
-        label_align=ui.CrossAxisAlignment.CENTER,
-    )
-
-
 def _clock_selector(
     hour: int,
     minute: int,
@@ -136,61 +79,15 @@ def _clock_selector(
         vertical_alignment=ui.CrossAxisAlignment.CENTER,
         controls=[
             ui.Icon(ui.Icons.SCHEDULE, size=ui.ICON_SIZE["md"], color=TEXT_MUTED),
-            ui.SelectBox(
-                options=list(HOUR_OPTIONS),
-                value=f"{hour:02d}",
-                width=TIME_BOX_WIDTH,
-                dense=True,
-                on_change=lambda event: on_hour(picked_int(event, hour)),
-            ).ui(),
+            time_box(HOUR_OPTIONS, hour, on_pick=on_hour),
             ui.Text(
                 ":",
                 size=ui.FONT_SIZE["body"],
                 weight=ui.FontWeight.W_600,
                 color=TEXT_MUTED,
             ),
-            ui.SelectBox(
-                options=list(MINUTE_OPTIONS),
-                value=f"{minute:02d}",
-                width=TIME_BOX_WIDTH,
-                dense=True,
-                on_change=lambda event: on_minute(picked_int(event, minute)),
-            ).ui(),
+            time_box(MINUTE_OPTIONS, minute, on_pick=on_minute),
         ],
-    )
-
-
-def _moment_field(moment: datetime, on_click: Callable[[], None]) -> ui.Control:
-    """单次触发时刻的可点字段：长得像单行输入框，整块可点开选择器。"""
-    return ui.Container(
-        height=CONTROL_HEIGHT,
-        border_radius=ui.RADIUS["lg"],
-        border=ui.Border.all(1, ui.Colors.OUTLINE_VARIANT),
-        padding=ui.Padding.symmetric(horizontal=ui.SPACE["3"]),
-        alignment=ui.Alignment.CENTER_LEFT,
-        tooltip="选择触发日期与时间",
-        on_click=lambda _: on_click(),
-        ink=True,
-        ink_color=ui.state_layer("hover", role=ui.Colors.PRIMARY),
-        content=ui.Row(
-            spacing=ui.SPACE["2"],
-            vertical_alignment=ui.CrossAxisAlignment.CENTER,
-            controls=[
-                ui.Text(
-                    format_datetime_label(moment.date(), moment.time()),
-                    size=ui.FONT_SIZE["body"],
-                    color=ui.Colors.ON_SURFACE,
-                    max_lines=1,
-                    overflow=ui.TextOverflow.ELLIPSIS,
-                    expand=True,
-                ),
-                ui.Icon(
-                    ui.Icons.CALENDAR_MONTH,
-                    size=18,
-                    color=ui.Colors.ON_SURFACE_VARIANT,
-                ),
-            ],
-        ),
     )
 
 
@@ -239,7 +136,7 @@ def BackgroundTaskForm(form: FormRegistry) -> ui.Control:
     message = ui.use_ref(lambda: TextBuffer("")).current
     script_path = ui.use_ref(lambda: TextBuffer("")).current
     script_args = ui.use_ref(lambda: TextBuffer("")).current
-    calendar_ref = ui.use_ref(lambda: _CalendarSlot()).current
+    calendar_ref = ui.use_ref(lambda: CalendarBuffer()).current
 
     initial_run = default_run_at(datetime.now())
     kind, set_kind = ui.use_state(JobKind.NOTIFY.value)
@@ -334,8 +231,8 @@ def BackgroundTaskForm(form: FormRegistry) -> ui.Control:
     ui.use_dialog(picker_dialog())
 
     rows: list[ui.Control] = [
-        _row("任务名称", _input_field(name, "例如：喝水提醒 / 夜间备份"), required=True),
-        _row(
+        form_row("任务名称", text_field(name, "例如：喝水提醒 / 夜间备份"), required=True),
+        form_row(
             "任务类型",
             SegmentedChoice(
                 _KIND_ITEMS,
@@ -347,7 +244,7 @@ def BackgroundTaskForm(form: FormRegistry) -> ui.Control:
 
     if kind == JobKind.REFRESH.value:
         rows.append(
-            _row(
+            form_row(
                 "调度方式",
                 ui.Text(
                     "间隔循环（固定）",
@@ -358,7 +255,7 @@ def BackgroundTaskForm(form: FormRegistry) -> ui.Control:
         )
     else:
         rows.append(
-            _row(
+            form_row(
                 "调度方式",
                 SegmentedChoice(
                     _SCHEDULE_ITEMS,
@@ -370,13 +267,13 @@ def BackgroundTaskForm(form: FormRegistry) -> ui.Control:
 
     if schedule_kind == ScheduleKind.INTERVAL.value or kind == JobKind.REFRESH.value:
         rows.append(
-            _row(
+            form_row(
                 "执行间隔",
                 ui.Row(
                     spacing=ui.SPACE["2"],
                     vertical_alignment=ui.CrossAxisAlignment.CENTER,
                     controls=[
-                        _input_field(interval_text, "10", width=96),
+                        text_field(interval_text, "10", width=96),
                         SegmentedChoice(
                             _UNIT_ITEMS,
                             selected=interval_unit,
@@ -388,7 +285,7 @@ def BackgroundTaskForm(form: FormRegistry) -> ui.Control:
         )
     elif schedule_kind == ScheduleKind.DAILY.value:
         rows.append(
-            _row(
+            form_row(
                 "每天时刻",
                 _clock_selector(
                     daily_time.hour,
@@ -399,36 +296,36 @@ def BackgroundTaskForm(form: FormRegistry) -> ui.Control:
             )
         )
     else:
-        rows.append(_row("触发时间", _moment_field(run_at, open_picker)))
+        rows.append(form_row("触发时间", moment_field(run_at, open_picker)))
 
     if kind == JobKind.NOTIFY.value:
         rows.append(
-            _row(
+            form_row(
                 "通知内容",
-                _input_field(message, "例如：起来喝口水，活动一下", multiline=True),
+                text_field(message, "例如：起来喝口水，活动一下", multiline=True),
                 required=True,
             )
         )
     elif kind == JobKind.SCRIPT.value:
         rows.extend(
             [
-                _row(
+                form_row(
                     "脚本路径",
-                    _input_field(
+                    text_field(
                         script_path,
                         "例如：scripts/cleanup.py 或 backup.bat",
                     ),
                     required=True,
                 ),
-                _row(
+                form_row(
                     "执行参数",
-                    _input_field(script_args, "可选，例如：--verbose output.txt"),
+                    text_field(script_args, "可选，例如：--verbose output.txt"),
                 ),
             ]
         )
     else:
         rows.append(
-            _row(
+            form_row(
                 "刷新说明",
                 ui.Text(
                     "每次触发都会重新载入任务与日历数据，界面同步更新。",
@@ -448,7 +345,7 @@ def BackgroundTaskForm(form: FormRegistry) -> ui.Control:
         )
 
     return ui.Column(
-        width=BACKGROUND_FORM_WIDTH,
+        width=FORM_WIDTH,
         spacing=ui.SPACE["2"] + 2,
         tight=True,
         controls=rows,

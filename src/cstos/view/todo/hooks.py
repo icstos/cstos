@@ -19,7 +19,7 @@ from cstos.models.todo.background import BackgroundAlert
 from cstos.models.todo.enums import ToastTone
 from cstos.models.todo.events import Shortcut
 from cstos.view.todo.desktop_notify import create_desktop_bridge
-from cstos.view.todo.feedback import show_toast
+from cstos.view.todo.feedback import show_toast, style_of
 from cstos.viewmodel.todo.ports import TodoViewModel
 
 __all__ = [
@@ -88,7 +88,7 @@ def use_notices(page: ui.Page, vm: TodoViewModel) -> None:
     def setup() -> None:
         claimed = vm.claim_notice()
         if claimed is not None:
-            show_toast(page, claimed.message, tone=claimed.tone.value)
+            show_toast(page, claimed.message, tone=claimed.tone)
 
     ui.use_effect(setup, [notice])
 
@@ -166,22 +166,15 @@ def use_window_lifecycle(page: ui.Page, vm: TodoViewModel) -> WindowFocusState:
 
 def _show_alert_card(page: ui.Page, alert: BackgroundAlert) -> None:
     """前台播报：cs-ui 的角落通知卡片（与 Message 回执分属两套语义）。"""
-    styles: dict[str, ui.StyleType] = {
-        ToastTone.SUCCESS.value: ui.StyleType.SUCCESS,
-        ToastTone.INFO.value: ui.StyleType.INFO,
-        ToastTone.WARNING.value: ui.StyleType.WARNING,
-        ToastTone.ERROR.value: ui.StyleType.ERROR,
-    }
-    style = styles.get(alert.tone.value, ui.StyleType.INFO)
     duration = 6500 if alert.tone in (ToastTone.ERROR, ToastTone.WARNING) else 4500
     try:
         ui.Notification(
             alert.body,
             title=alert.title,
-            style_type=style,
+            style_type=style_of(alert.tone),
             duration=duration,
         ).show(page)
-    except Exception:  # noqa: BLE001 - 通知展示失败不影响任务与界面
+    except Exception:  # noqa: BLE001, S110 - 通知展示失败不影响任务与界面
         pass
 
 

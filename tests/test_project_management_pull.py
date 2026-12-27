@@ -10,7 +10,11 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime
 
-from cstos.infra.project_management.git_cli import _parse_counts, _parse_remote_v, _pull_summary
+from cstos.infra.project_management.git_cli import (
+    _parse_counts,
+    _parse_remote_v,
+    _pull_summary,
+)
 from cstos.models.project_management.dtos import (
     Change,
     CommandResult,
@@ -23,7 +27,10 @@ from cstos.models.project_management.dtos import (
     RemoteComparison,
 )
 from cstos.models.project_management.enums import CommitSide, Tone
-from cstos.service.project_management.pull_service import remote_name_issue, remote_url_issue
+from cstos.service.project_management.pull_service import (
+    remote_name_issue,
+    remote_url_issue,
+)
 from cstos.view.project_management.pull import _compare_rows, _pull_hint
 from cstos.viewmodel.project_management.pull_vm import PullState, PullViewModel
 
