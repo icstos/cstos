@@ -26,7 +26,7 @@ from datetime import date, datetime, time
 from sqlmodel import Field, SQLModel
 
 from cstos.models.schedule.clock import utc_now
-from cstos.models.schedule.enums import Category, ScheduleStatus
+from cstos.models.schedule.enums import ScheduleStatus
 from cstos.models.schedule.quadrant import Level, Quadrant, quadrant_of
 
 __all__ = ["Schedule"]
@@ -41,7 +41,10 @@ class Schedule(SQLModel, table=True):
     title: str = Field(index=True, max_length=200)
     importance: str = Field(default=Level.HIGH.value, index=True)
     urgency: str = Field(default=Level.LOW.value, index=True)
-    category: str = Field(default=Category.WORK.value, index=True)
+    #: 所属项目名称（来自项目管理台账）；``""`` = 未关联项目。
+    #: 存名称而不是外键：项目可能被重命名或删除，日程仍保留写下时的归属，
+    #: 不因为项目台账的变动而丢失或级联删掉日程。
+    project: str = Field(default="", index=True, max_length=200)
     status: str = Field(default=ScheduleStatus.PENDING.value, index=True)
     labels: str = Field(default="", max_length=1000, index=True)
     note: str = Field(default="", max_length=2000)

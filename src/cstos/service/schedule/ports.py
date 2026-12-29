@@ -18,10 +18,18 @@ from cstos.models.schedule.background import (
 from cstos.models.schedule.schedule import Schedule
 from cstos.models.schedule.state import ScheduleChanges, ScheduleDraft
 
-__all__ = ["BackgroundService", "RefreshAction", "ScheduleService"]
+__all__ = ["BackgroundService", "ProjectCatalog", "RefreshAction", "ScheduleService"]
 
 #: 周期数据刷新动作：返回一句完成摘要（也允许是异步实现）。
 type RefreshAction = Callable[[], str | Awaitable[str]]
+
+
+@runtime_checkable
+class ProjectCatalog(Protocol):
+    """「项目」下拉的数据源：项目管理台账里的项目名称。"""
+
+    def project_names(self) -> tuple[str, ...]:
+        """返回全部项目名称（去重、按名称排序；无项目时为空元组）。"""
 
 
 @runtime_checkable
@@ -56,12 +64,11 @@ class ScheduleService(Protocol):
         self,
         schedules: Sequence[Schedule],
         *,
-        category: str = "all",
         status: str = "all",
         focus_mode: bool = False,
         search_query: str = "",
     ) -> list[Schedule]:
-        """按专注模式 / 分类 / 状态 / 关键词筛选，保留既有顺序。"""
+        """按专注模式 / 状态 / 关键词筛选，保留既有顺序。"""
 
     def schedule_stats(self, schedules: Sequence[Schedule]) -> tuple[int, int]:
         """返回 ``(已完成数, 总数)``。"""

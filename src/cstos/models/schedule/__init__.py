@@ -26,7 +26,6 @@ from cstos.models.schedule.background import (
     JobRuntime,
 )
 from cstos.models.schedule.constants import (
-    CATEGORY_LABEL,
     IMPORTANCE_LABEL,
     INTERVAL_UNIT_LABEL,
     JOB_KIND_LABEL,
@@ -40,7 +39,6 @@ from cstos.models.schedule.constants import (
     URGENCY_LABEL,
 )
 from cstos.models.schedule.enums import (
-    Category,
     FilterStatus,
     IntervalUnit,
     JobKind,
@@ -82,7 +80,6 @@ from cstos.models.schedule.state import (
 )
 
 __all__ = [
-    "CATEGORY_LABEL",
     "IMPORTANCE_LABEL",
     "INTERVAL_UNIT_LABEL",
     "JOB_KIND_LABEL",
@@ -110,7 +107,6 @@ __all__ = [
     "BackgroundView",
     "CalendarDay",
     "CalendarView",
-    "Category",
     "DayCell",
     "EntryKind",
     "FilterStatus",

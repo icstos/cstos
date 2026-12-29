@@ -41,7 +41,8 @@ from cstos.models.schedule.state import QuadrantGroup, ScheduleRow
 from cstos.view.hooks import hover_entered
 from cstos.view.schedule.badges import badge, due_badge, progress_badge
 from cstos.view.schedule.design import (
-    CATEGORY_COLOR,
+    PROJECT_COLOR,
+    PROJECT_ICON,
     QUADRANT_COLOR,
     QUADRANT_EDGE_ALPHA,
     QUADRANT_EDGE_HOVER_ALPHA,
@@ -471,12 +472,19 @@ def QuadrantRow(
                         else []
                     ),
                     *([due_badge(schedule)] if schedule.due_date else []),
-                    ui.Container(
-                        width=6,
-                        height=6,
-                        border_radius=ui.RADIUS["full"],
-                        bgcolor=CATEGORY_COLOR[schedule.category],
-                        tooltip="分类",
+                    *(
+                        [
+                            ui.Container(
+                                tooltip=f"项目：{schedule.project}",
+                                content=ui.Icon(
+                                    PROJECT_ICON,
+                                    size=ui.ICON_SIZE["xs"] + 2,
+                                    color=PROJECT_COLOR,
+                                ),
+                            )
+                        ]
+                        if schedule.project
+                        else []
                     ),
                     *(
                         [

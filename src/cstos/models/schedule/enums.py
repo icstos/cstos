@@ -11,7 +11,6 @@ from enum import StrEnum
 
 __all__ = [
     "CalendarMode",
-    "Category",
     "FilterStatus",
     "IntervalUnit",
     "JobKind",
@@ -54,14 +53,6 @@ class CalendarMode(StrEnum):
     MONTH = "month"
     WEEK = "week"
     YEAR = "year"
-
-
-class Category(StrEnum):
-    """日程分类。"""
-
-    WORK = "work"
-    STUDY = "study"
-    LIFE = "life"
 
 
 class ScheduleStatus(StrEnum):

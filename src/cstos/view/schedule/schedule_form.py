@@ -16,11 +16,16 @@
 全天 = 只到日期（``time`` 为 ``None``）；定时 = 日期 + 到分钟的时刻。
 
 表单值不放在 ``use_state`` 里逐字回写（那会让每次敲键都重渲染整棵控件树）：
-三个文本框各自写进一份 :class:`TextBuffer`，选择项（重要度 / 紧急度 / 分类）用
+三个文本框各自写进一份 :class:`TextBuffer`，选择项（重要度 / 紧急度 / 项目）用
 ``use_state`` 持有，截止时间用两个 ``use_state``（日期 + 可选时刻）驱动显示与选择器，
 并镜像进 :class:`DueBuffer` 供保存时读取。渲染时把这些
 数据对象登记到外层 ``form`` 字典，保存按钮点击时读 ``form`` 拿最新值 —— 唯一来源
 是数据对象，不是某个控件属性。
+
+「项目」是下拉框（:class:`ui.SelectBox`），候选来自项目管理台账里的项目名称：
+首项「不指定」清空关联，其余固定为项目名；打开表单时由视图模型刷新候选，
+正在编辑的日程若关联了已改名 / 已删除的项目，也会保留当前值作为一项，
+避免打开旧日程时值悄悄丢失。
 
 "编辑缓冲区"是视图的临时状态：只有提交时才整体交给视图模型，避免逐字触发业务层。
 它不含判断规则，因此不违反"视图无业务逻辑"。
@@ -30,21 +35,15 @@
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date, datetime
 
 import ui
 
-from cstos.models.schedule.constants import (
-    CATEGORY_LABEL,
-    IMPORTANCE_LABEL,
-    URGENCY_LABEL,
-)
+from cstos.models.schedule.constants import IMPORTANCE_LABEL, URGENCY_LABEL
 from cstos.models.schedule.due import default_due_time
-from cstos.models.schedule.enums import Category
 from cstos.models.schedule.quadrant import Level, Quadrant, levels_of
 from cstos.models.schedule.schedule import Schedule
-from cstos.view.schedule.design import CATEGORY_ICON
 from cstos.view.schedule.due_picker import TimeSelector
 from cstos.view.schedule.form_kit import (
     CALENDAR_WIDTH,
@@ -60,11 +59,68 @@ from cstos.view.schedule.form_kit import (
 from cstos.view.schedule.formatting import format_timestamp
 from cstos.view.schedule.segments import SegmentedChoice
 
-__all__ = ["ScheduleForm"]
+__all__ = ["ScheduleForm", "project_options", "project_select"]
 
 #: 新日程的默认落点：重要、但不紧急 —— 刚记下来的事多半还得挑时间做。
 DEFAULT_IMPORTANCE: str = Level.HIGH.value
 DEFAULT_URGENCY: str = Level.LOW.value
+
+#: 「项目」下拉里表示"未关联项目"的哨兵键：与真实项目名不会冲突，
+#: 保存时再归一成 ``""``（模型层用空串表示未关联）。
+NO_PROJECT_KEY: str = "__no_project__"
+NO_PROJECT_LABEL: str = "不指定"
+
+
+def project_options(projects: Sequence[str], current: str) -> tuple[str, ...]:
+    """项目下拉的候选名称：台账里的全部项目，必要时保留当前值。
+
+    Args:
+        projects: 项目管理台账给出的项目名称（已去重、按名称排序）。
+        current: 正在编辑的日程当前关联的项目名；新建时为 ``""``。
+
+    Returns:
+        下拉里除「不指定」之外的候选名称，保持输入顺序；``current`` 非空且
+        不在 ``projects`` 里时放在最前，避免打开旧日程时选中值悄悄丢失。
+    """
+    names = list(projects)
+    if current and current not in names:
+        names.insert(0, current)
+    return tuple(names)
+
+
+def project_select(
+    projects: Sequence[str],
+    selected: str,
+    on_change: Callable[[str], None],
+) -> ui.Control:
+    """项目下拉：首项「不指定」清空关联，其余为项目管理台账里的项目名称。
+
+    Args:
+        projects: 项目台账里的项目名称。
+        selected: 当前项目名；``""`` 表示未关联项目。
+        on_change: 选中回调，只回传项目名（未指定归一为 ``""``）。
+
+    Returns:
+        可直接放进表单行的下拉控件（宽度铺满标签之外的剩余空间）。
+    """
+    names = project_options(projects, selected)
+    options: list[ui.SelectOption] = [
+        ui.SelectOption(NO_PROJECT_KEY, NO_PROJECT_LABEL),
+        *(ui.SelectOption(name, name) for name in names),
+    ]
+
+    def handle_change(event: ui.ControlEvent) -> None:
+        """把控件值翻译回领域值：哨兵键归一为空串。"""
+        value = getattr(event.control, "value", None) or NO_PROJECT_KEY
+        on_change("" if value == NO_PROJECT_KEY else str(value))
+
+    return ui.SelectBox(
+        options=options,
+        value=selected or NO_PROJECT_KEY,
+        width=None,
+        hint_text=NO_PROJECT_LABEL,
+        on_change=handle_change,
+    ).ui()
 
 
 def _level_choice(
@@ -94,6 +150,7 @@ def ScheduleForm(
     *,
     seed: Quadrant | None = None,
     parent: Schedule | None = None,
+    projects: Sequence[str] = (),
 ) -> ui.Control:
     """日程表单。调用方用 ``key`` 区分新建 / 编辑，从而重置内部输入状态。
 
@@ -102,6 +159,7 @@ def ScheduleForm(
         form: 取值登记表，保存按钮从这里读最新值。
         seed: 新建时的象限初值 —— 从四象限卡片点「+」进来，落在那一格。
         parent: 父日程 —— 从某行的「＋」进来时，新日程是它的子日程。
+        projects: 「项目」下拉的候选：项目管理台账里的项目名称。
     """
     title = ui.use_ref(lambda: TextBuffer(schedule.title if schedule else "")).current
     labels = ui.use_ref(lambda: TextBuffer(schedule.labels if schedule else "")).current
@@ -140,9 +198,7 @@ def ScheduleForm(
         schedule.importance if schedule else default_importance
     )
     urgency, set_urgency = ui.use_state(schedule.urgency if schedule else default_urgency)
-    category, set_category = ui.use_state(
-        schedule.category if schedule else Category.WORK.value
-    )
+    project, set_project = ui.use_state(schedule.project if schedule else "")
 
     def pick_day(day: date) -> None:
         """点中某一天：只记进草稿，对话框不收起 —— 还要选时刻，再点「完成」。"""
@@ -192,7 +248,7 @@ def ScheduleForm(
         due=due_ref,
         importance=importance,
         urgency=urgency,
-        category=category,
+        project=project,
     )
 
     def picker_dialog() -> ui.AlertDialog | None:
@@ -265,19 +321,8 @@ def ScheduleForm(
             _level_choice(URGENCY_LABEL, urgency, set_urgency),
         ),
         form_row(
-            "分类",
-            SegmentedChoice(
-                tuple(
-                    (value, CATEGORY_LABEL[value], CATEGORY_ICON[value])
-                    for value in (
-                        Category.WORK.value,
-                        Category.STUDY.value,
-                        Category.LIFE.value,
-                    )
-                ),
-                selected=category,
-                on_change=set_category,
-            ),
+            "项目",
+            project_select(projects, project, set_project),
         ),
         form_row(
             "截止时间",

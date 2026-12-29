@@ -65,7 +65,11 @@ from cstos.models.schedule.state import (
     ScheduleRow,
     ViewState,
 )
-from cstos.service.schedule.ports import BackgroundService, ScheduleService
+from cstos.service.schedule.ports import (
+    BackgroundService,
+    ProjectCatalog,
+    ScheduleService,
+)
 from cstos.viewmodel.schedule.base import ViewModel
 
 __all__ = ["ScheduleViewModelImpl", "build_rows", "group_quadrants"]
@@ -139,16 +143,27 @@ class ScheduleViewModelImpl(ViewModel[AppState]):
         self,
         service: ScheduleService,
         background: BackgroundService | None = None,
+        projects: ProjectCatalog | None = None,
     ) -> None:
         super().__init__(AppState())
         self._service = service
         self._background = background
+        self._projects = projects
         self._view_cache: ViewState | None = None
         self._alerts: list[BackgroundAlert] = []
         self._alert_seq = 0
         if background is not None:
             background.bind_listener(self._on_background_event)
             background.set_refresh_action(self._refresh_data)
+
+    def _reload_project_names(self) -> tuple[str, ...]:
+        """读取「项目」下拉候选；没有项目目录或读取失败时沿用上一份快照。"""
+        if self._projects is None:
+            return self._state.project_names
+        try:
+            return self._projects.project_names()
+        except Exception:  # noqa: BLE001 - 项目台账读取失败不能挡住日程表单
+            return self._state.project_names
 
     # ------------------------------------------------------------------ 后台提醒队列
     @property
@@ -192,7 +207,6 @@ class ScheduleViewModelImpl(ViewModel[AppState]):
                 tuple(
                     self._service.filter_schedules(
                         all_schedules,
-                        category=state.category,
                         status=state.status,
                         focus_mode=state.focus_mode,
                         search_query=state.search_query,
@@ -258,7 +272,6 @@ class ScheduleViewModelImpl(ViewModel[AppState]):
                 view_mode=state.view_mode,
                 completed=completed,
                 total=total,
-                category=state.category,
                 status=state.status,
                 focus_mode=state.focus_mode,
                 search_query=state.search_query,
@@ -268,6 +281,7 @@ class ScheduleViewModelImpl(ViewModel[AppState]):
                 editing_schedule=editing,
                 form_seed=seed,
                 form_parent=seed_parent,
+                project_names=state.project_names,
                 delete_id=state.delete_id,
                 delete_target=deleting,
                 delete_children=(
@@ -680,8 +694,11 @@ class ScheduleViewModelImpl(ViewModel[AppState]):
 
     # ------------------------------------------------------------------ 生命周期
     def bootstrap(self) -> None:
-        """首次装载日程与后台任务；在视图挂载前调用，首帧即为最终数据。"""
-        self._set(schedules=tuple(self._service.list_schedules()))
+        """首次装载日程、项目下拉候选与后台任务；在视图挂载前调用，首帧即为最终数据。"""
+        self._set(
+            schedules=tuple(self._service.list_schedules()),
+            project_names=self._reload_project_names(),
+        )
         if self._background is not None:
             self._reload_background_jobs()
         self._flush()
@@ -797,12 +814,6 @@ class ScheduleViewModelImpl(ViewModel[AppState]):
         self._flush()
 
     # ------------------------------------------------------------------ 筛选条件
-    def set_category(self, value: str) -> None:
-        """切换分类筛选。"""
-        if value != self._state.category:
-            self._set(category=value)
-            self._flush()
-
     def set_status(self, value: str) -> None:
         """切换状态筛选。"""
         if value != self._state.status:
@@ -831,7 +842,7 @@ class ScheduleViewModelImpl(ViewModel[AppState]):
         quadrant: Quadrant | None = None,
         parent_id: int | None = None,
     ) -> None:
-        """打开新建表单。
+        """打开新建表单；每次从项目管理台账刷新「项目」下拉候选。
 
         Args:
             quadrant: 从四象限卡片「+」进来时带上那一格的维度当初值。
@@ -841,15 +852,22 @@ class ScheduleViewModelImpl(ViewModel[AppState]):
             form_open=True,
             editing_id=None,
             form_seed=FormSeed(quadrant=quadrant, parent_id=parent_id),
+            project_names=self._reload_project_names(),
         )
         self._flush()
 
     def open_edit(self, schedule_id: int) -> None:
-        """打开编辑表单。"""
+        """打开编辑表单；同时刷新「项目」下拉候选。"""
         if self._find(schedule_id) is None:
             return
         # 从详情里点「编辑」：详情让位给表单，不要两个对话框叠在一起
-        self._set(form_open=True, editing_id=schedule_id, form_seed=FormSeed(), detail_id=None)
+        self._set(
+            form_open=True,
+            editing_id=schedule_id,
+            form_seed=FormSeed(),
+            detail_id=None,
+            project_names=self._reload_project_names(),
+        )
         self._flush()
 
     def close_form(self) -> None:
@@ -868,7 +886,7 @@ class ScheduleViewModelImpl(ViewModel[AppState]):
                     "title": draft.title,
                     "importance": draft.importance,
                     "urgency": draft.urgency,
-                    "category": draft.category,
+                    "project": draft.project,
                     "note": draft.note,
                     "labels": draft.labels,
                     # 传 None 是合法值（= 清空截止日 / 回到全天），仓储层对此单独放行

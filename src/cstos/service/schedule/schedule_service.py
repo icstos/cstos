@@ -11,13 +11,12 @@ from datetime import date, time
 
 from cstos.infra.schedule.ports import ScheduleRepository
 from cstos.models.schedule.constants import (
-    CATEGORY_LABEL,
     IMPORTANCE_LABEL,
     QUADRANT_LABEL,
     URGENCY_LABEL,
 )
 from cstos.models.schedule.due import minute_floor
-from cstos.models.schedule.enums import Category, FilterStatus, ScheduleStatus
+from cstos.models.schedule.enums import FilterStatus, ScheduleStatus
 from cstos.models.schedule.errors import InvalidScheduleError
 from cstos.models.schedule.hierarchy import nest_refusal, parent_refusal
 from cstos.models.schedule.quadrant import Level, Quadrant
@@ -27,7 +26,7 @@ from cstos.service.schedule.ports import ScheduleService
 
 __all__ = ["ScheduleServiceImpl"]
 
-_TEXT_FIELDS = ("title", "note", "labels")
+_TEXT_FIELDS = ("title", "note", "labels", "project")
 
 
 def _cleaned_due(
@@ -44,7 +43,7 @@ def _cleaned_due(
 
 
 def _matches_search(schedule: Schedule, query: str) -> bool:
-    """在标题、备注、标签、分类与两个维度（含象限名）中模糊匹配（不区分大小写）。"""
+    """在标题、备注、标签、项目与两个维度（含象限名）中模糊匹配（不区分大小写）。"""
     needle = query.strip().lower()
     if not needle:
         return True
@@ -53,7 +52,7 @@ def _matches_search(schedule: Schedule, query: str) -> bool:
             schedule.title,
             schedule.note,
             schedule.labels,
-            CATEGORY_LABEL.get(schedule.category, ""),
+            schedule.project,
             IMPORTANCE_LABEL.get(schedule.importance, ""),
             URGENCY_LABEL.get(schedule.urgency, ""),
             QUADRANT_LABEL.get(schedule.quadrant.value, ""),
@@ -87,7 +86,7 @@ class ScheduleServiceImpl(ScheduleService):
             title=draft.title.strip(),
             importance=draft.importance or Level.HIGH.value,
             urgency=draft.urgency or Level.LOW.value,
-            category=draft.category or Category.WORK.value,
+            project=draft.project.strip(),
             note=draft.note.strip(),
             labels=draft.labels.strip(),
             due_date=due_date,
@@ -146,12 +145,11 @@ class ScheduleServiceImpl(ScheduleService):
         self,
         schedules: Sequence[Schedule],
         *,
-        category: str = "all",
         status: str = "all",
         focus_mode: bool = False,
         search_query: str = "",
     ) -> list[Schedule]:
-        """按专注模式 / 分类 / 状态 / 关键词筛选，保留用户自定义排序。"""
+        """按专注模式 / 状态 / 关键词筛选，保留用户自定义排序。"""
         if focus_mode:
             # 专注 = 只留"重要且紧急"的未完成日程，也就是第一象限
             filtered = [
@@ -164,8 +162,7 @@ class ScheduleServiceImpl(ScheduleService):
             filtered = [
                 schedule
                 for schedule in schedules
-                if (category == FilterStatus.ALL.value or schedule.category == category)
-                and (status == FilterStatus.ALL.value or schedule.status == status)
+                if (status == FilterStatus.ALL.value or schedule.status == status)
             ]
 
         if search_query.strip():

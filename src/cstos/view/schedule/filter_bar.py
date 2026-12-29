@@ -1,7 +1,7 @@
-"""筛选栏：分类、状态、专注模式与新建入口。
+"""筛选栏：状态、专注模式与新建入口。
 
-分类 / 状态用 :class:`ui.SegmentedButton` 做分段选择：显示文案与逻辑值分开
-（"工作" ↔ ``work``），选中态由外部状态决定，本组件不保存任何筛选条件。
+状态用 :class:`ui.SegmentedButton` 做分段选择：显示文案与逻辑值分开
+（"进行中" ↔ ``pending``），选中态由外部状态决定，本组件不保存任何筛选条件。
 
 专注模式 = 第一象限（重要且紧急）的未完成日程。它是一枚开关而不是筛选档位，
 所以做成可切换的胶囊，颜色直接借用「立即做」的语义色。
@@ -12,25 +12,14 @@ from collections.abc import Callable
 
 import ui
 
-from cstos.models.schedule.constants import CATEGORY_LABEL, STATUS_LABEL
-from cstos.models.schedule.enums import Category, FilterStatus
+from cstos.models.schedule.constants import STATUS_LABEL
+from cstos.models.schedule.enums import FilterStatus
 from cstos.models.schedule.quadrant import Quadrant
 from cstos.view.schedule.design import QUADRANT_COLOR, QUADRANT_FILL, QUADRANT_ON
 from cstos.view.schedule.segments import ChoiceHandler, SegmentedChoice
 
 __all__ = ["FilterBar"]
 
-# 分类选项：逻辑值 → 展示文案。分段里不放图标 —— 四个小图标叠在一起只会让
-# 文字左右不齐，而分类色点已经在每一行的角标里出现过了。
-_CATEGORIES: tuple[tuple[str, str, ui.IconData | None], ...] = tuple(
-    (value, label, None)
-    for value, label in (
-        ("all", "全部"),
-        (Category.WORK.value, CATEGORY_LABEL[Category.WORK.value]),
-        (Category.STUDY.value, CATEGORY_LABEL[Category.STUDY.value]),
-        (Category.LIFE.value, CATEGORY_LABEL[Category.LIFE.value]),
-    )
-)
 _STATUSES: tuple[str, ...] = (
     FilterStatus.ALL.value,
     FilterStatus.PENDING.value,
@@ -40,23 +29,14 @@ _STATUSES: tuple[str, ...] = (
 
 @ui.component
 def FilterBar(
-    category: str,
     status: str,
     focus_mode: bool,
-    on_category: ChoiceHandler,
     on_status: ChoiceHandler,
     on_focus: Callable[[], None],
 ) -> ui.Control:
     """筛选栏组件：所有交互都只回调，不自己持有状态。"""
     return ui.Row(
         controls=[
-            SegmentedChoice(
-                _CATEGORIES,
-                selected=category,
-                on_change=on_category,
-                disabled=focus_mode,
-            ),
-            ui.VerticalDivider(width=1, opacity=0.6),
             SegmentedChoice(
                 tuple((value, STATUS_LABEL[value], None) for value in _STATUSES),
                 selected=status,

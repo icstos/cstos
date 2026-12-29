@@ -36,7 +36,6 @@ from cstos.models.schedule.agenda import (
     timeline_grid,
 )
 from cstos.models.schedule.constants import (
-    CATEGORY_LABEL,
     QUADRANT_HINT,
     QUADRANT_LABEL,
     QUADRANT_TRAIT,
@@ -53,7 +52,6 @@ from cstos.view.schedule.design import (
     CALENDAR_CHIP_ALPHA,
     CALENDAR_CHIP_HOVER_ALPHA,
     CALENDAR_LINE,
-    CATEGORY_COLOR,
     QUADRANT_COLOR,
     QUADRANT_FILL,
     QUADRANT_ICON,
@@ -1051,7 +1049,11 @@ def AgendaChip(entry: AgendaEntry, *, on_open: ScheduleHandler) -> ui.Control:
                             ),
                         ),
                         ui.Text(
-                            f"{QUADRANT_LABEL[schedule.quadrant.value]} · {CATEGORY_LABEL[schedule.category]}",
+                            (
+                                f"{QUADRANT_LABEL[schedule.quadrant.value]} · {schedule.project}"
+                                if schedule.project
+                                else QUADRANT_LABEL[schedule.quadrant.value]
+                            ),
                             size=ui.FONT_SIZE["caption"],
                             color=TEXT_SECONDARY,
                             max_lines=1,
@@ -1215,7 +1217,7 @@ def ScheduleDetailDialog(
 
     meta: list[ui.Control] = [
         _meta_row("象限", f"{QUADRANT_LABEL[quadrant]} · {QUADRANT_TRAIT[quadrant]}"),
-        _meta_row("分类", CATEGORY_LABEL[schedule.category]),
+        _meta_row("项目", schedule.project or "未指定"),
         _meta_row("截止", _with_lunar(due_text, schedule.due_date)),
     ]
     if detail.is_child and detail.parent is not None:
@@ -1256,7 +1258,7 @@ def ScheduleDetailDialog(
     status_chip = (
         badge("已完成", SUCCESS_TEXT, icon=ui.Icons.CHECK_CIRCLE)
         if detail.is_done
-        else badge("进行中", CATEGORY_COLOR[schedule.category], icon=ui.Icons.TIMELAPSE)
+        else badge("进行中", QUADRANT_COLOR[quadrant], icon=ui.Icons.TIMELAPSE)
     )
 
     return ui.AlertDialog(

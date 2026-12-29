@@ -188,12 +188,17 @@ def test_schedule_service_crud_filter_and_hierarchy(tmp_path) -> None:
         ScheduleDraft(title="收集数据", parent_id=parent.id, urgency="high")
     )
     assert child.parent_id == parent.id
-    disabled = service.create_schedule(ScheduleDraft(title="已完成项", category="life"))
+    disabled = service.create_schedule(
+        ScheduleDraft(title="已完成项", project="  旧项目  ")
+    )
     assert disabled.id is not None
+    assert disabled.project == "旧项目"
     service.set_status(disabled.id, "completed")
 
     found = service.filter_schedules(service.list_schedules(), search_query="客户")
     assert [schedule.id for schedule in found] == [parent.id]
+    by_project = service.filter_schedules(service.list_schedules(), search_query="旧项目")
+    assert [schedule.id for schedule in by_project] == [disabled.id]
     completed, total = service.schedule_stats(service.list_schedules())
     assert (completed, total) == (1, 3)
 
@@ -203,6 +208,91 @@ def test_schedule_service_crud_filter_and_hierarchy(tmp_path) -> None:
     assert service.delete_schedule(parent.id) is True
     assert service.get_schedule(child.id) is None
     assert [schedule.id for schedule in service.list_schedules()] == [disabled.id]
+
+
+def test_view_model_refreshes_project_names_when_opening_form(tmp_path) -> None:
+    """打开新建 / 编辑表单时刷新项目候选；读取失败沿用上一份快照。"""
+    from cstos.viewmodel.schedule import ScheduleViewModelImpl
+
+    class Catalog:
+        """可控的项目目录替身。"""
+
+        def __init__(self) -> None:
+            self.names: tuple[str, ...] = ("旧项目",)
+            self.fail = False
+
+        def project_names(self) -> tuple[str, ...]:
+            if self.fail:
+                raise RuntimeError("项目台账暂不可用")
+            return self.names
+
+    catalog = Catalog()
+    service = _service(tmp_path)
+    created = service.create_schedule(ScheduleDraft(title="示例日程"))
+    vm = ScheduleViewModelImpl(service, projects=catalog)
+    vm.bootstrap()
+    assert vm.view.project_names == ("旧项目",)
+
+    catalog.names = ("新项目",)
+    vm.open_add()
+    assert vm.view.project_names == ("新项目",)
+
+    catalog.fail = True
+    vm.open_edit(created.id)
+    assert vm.view.project_names == ("新项目",)
+
+
+def test_schedule_project_roundtrip_and_update(tmp_path) -> None:
+    """项目名可直接写入、局部更新与清空；空串表示未关联项目。"""
+    service = _service(tmp_path)
+    created = service.create_schedule(ScheduleDraft(title="联调排期"))
+    assert created.project == ""
+    assert created.id is not None
+
+    updated = service.update_schedule(created.id, ScheduleChanges(project="  CSTOS  "))
+    assert updated is not None and updated.project == "CSTOS"
+    cleared = service.update_schedule(created.id, ScheduleChanges(project=""))
+    assert cleared is not None and cleared.project == ""
+    reloaded = service.get_schedule(created.id)
+    assert reloaded is not None and reloaded.project == ""
+
+
+def test_legacy_schedules_category_column_migrates_once(tmp_path) -> None:
+    """已叫 ``schedules`` 的旧库同样做列迁移；重复执行幂等。"""
+    from cstos.infra.database import migrate_schedule_project_column
+
+    database = SqliteDatabase(f"sqlite:///{(tmp_path / 'legacy_schedules.db').as_posix()}")
+    with database.engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TABLE schedules ("
+                "id INTEGER PRIMARY KEY, title VARCHAR(200) NOT NULL, "
+                "category VARCHAR NOT NULL)"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO schedules (id, title, category) VALUES "
+                "(1, '学习英语', 'study'), (2, '整理文档', '')"
+            )
+        )
+        connection.execute(
+            text("CREATE INDEX ix_schedules_category ON schedules (category)")
+        )
+
+    assert migrate_schedule_project_column(database.engine) is True
+    assert migrate_schedule_project_column(database.engine) is False
+    with database.engine.connect() as connection:
+        rows = connection.execute(
+            text("SELECT title, project FROM schedules ORDER BY id")
+        ).all()
+        indexes = {
+            row[1]
+            for row in connection.execute(text("PRAGMA index_list(schedules)"))
+        }
+    assert rows == [("学习英语", ""), ("整理文档", "")]
+    assert "ix_schedules_project" in indexes
+    assert "ix_schedules_category" not in indexes
 
 
 def test_week_timeline_slots_cover_full_day() -> None:
@@ -301,6 +391,13 @@ def test_legacy_tasks_table_is_migrated_to_schedules(tmp_path) -> None:
     migrated = repository.list()
     assert [item.title for item in migrated] == ["旧表日程"]
     assert migrated[0].due_date == date(2026, 12, 20)
+    # 旧分类列迁为项目列，旧枚举值（work / study / life）清空为未指定
+    assert migrated[0].project == ""
+    columns = {
+        column["name"] for column in inspect(database.engine).get_columns("schedules")
+    }
+    assert "project" in columns
+    assert "category" not in columns
     tables = set(inspect(database.engine).get_table_names())
     assert "schedules" in tables
     assert "tasks" not in tables

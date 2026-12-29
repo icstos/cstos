@@ -412,6 +412,82 @@ def _collect_texts(control: object) -> list[str]:
     return texts
 
 
+def _find_select_boxes(control: object) -> list[object]:
+    """按控件树收集 :class:`ui.SelectBox` 实例（嵌套组件包装里取参数）。"""
+    from ui.input.select_box import SelectBox
+
+    found: list[object] = []
+    stack = [control]
+    while stack:
+        node = stack.pop()
+        if node is None or isinstance(node, (str, int, float, bool)):
+            continue
+        if isinstance(node, SelectBox):
+            found.append(node)
+        args = getattr(node, "args", None)
+        if isinstance(args, (list, tuple)):
+            stack.extend(args)
+        for attr in ("controls", "spans"):
+            children = getattr(node, attr, None)
+            if isinstance(children, (list, tuple)):
+                stack.extend(children)
+        content = getattr(node, "content", None)
+        if content is not None:
+            stack.append(content)
+    return found
+
+
+def test_schedule_form_renders_project_dropdown(container) -> None:
+    """项目字段是下拉框：首项「不指定」，其余为项目名称，旧值不在台账时保留。"""
+    from cstos.models.schedule.schedule import Schedule
+    from cstos.view.schedule.schedule_form import (
+        NO_PROJECT_KEY,
+        NO_PROJECT_LABEL,
+        ScheduleForm,
+        project_options,
+    )
+
+    assert project_options(("Alpha", "Beta"), "") == ("Alpha", "Beta")
+    assert project_options(("Alpha", "Beta"), "Beta") == ("Alpha", "Beta")
+    assert project_options(("Alpha", "Beta"), "已归档") == ("已归档", "Alpha", "Beta")
+
+    def project_select_box(
+        schedule: Schedule | None, registry: dict[str, object]
+    ) -> object:
+        rows = render(
+            container,
+            ScheduleForm,
+            schedule,
+            registry,
+            projects=("Alpha", "Beta"),
+        ).controls
+        row = next(item for item in rows if getattr(item, "label", None) == "项目")
+        boxes = _find_select_boxes(row.control)
+        assert len(boxes) == 1
+        return boxes[0]
+
+    form_registry: dict[str, object] = {}
+    new_box = project_select_box(None, form_registry)
+    assert new_box.value == NO_PROJECT_KEY
+    assert [(option.key, option.text) for option in new_box.options] == [
+        (NO_PROJECT_KEY, NO_PROJECT_LABEL),
+        ("Alpha", "Alpha"),
+        ("Beta", "Beta"),
+    ]
+    assert form_registry["project"] == ""
+
+    stale_box = project_select_box(
+        Schedule(title="回看旧项目", project="旧项目"), {"project": ""}
+    )
+    assert stale_box.value == "旧项目"
+    assert [option.key for option in stale_box.options] == [
+        NO_PROJECT_KEY,
+        "旧项目",
+        "Alpha",
+        "Beta",
+    ]
+
+
 def test_schedule_week_timeline_renders_as_full_day_axis(container) -> None:
     """周视图时间轴：19 段刻度 + 七列同步时段格，同格多条收进「+N」。"""
     from datetime import date, time

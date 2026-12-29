@@ -1,6 +1,6 @@
 """行内徽标：列表行与四象限卡片共用同一套小角标。
 
-同一个"截止日""分类""象限"在两种视图里必须长得一样 —— 否则切一次视图就要重新
+同一个"截止日""项目""象限"在两种视图里必须长得一样 —— 否则切一次视图就要重新
 认一遍颜色。这里只做视觉投影：文案来自 :mod:`cstos.models.schedule.constants`，颜色与图标来自
 :mod:`cstos.view.schedule.design`，不含任何判断。
 """
@@ -8,22 +8,21 @@ from __future__ import annotations
 
 import ui
 
-from cstos.models.schedule.constants import CATEGORY_LABEL
 from cstos.models.schedule.enums import ScheduleStatus
 from cstos.models.schedule.schedule import Schedule
 from cstos.view.schedule.design import (
-    CATEGORY_COLOR,
-    CATEGORY_ICON,
     DUE_COLOR,
     DUE_ICON,
+    PROJECT_COLOR,
+    PROJECT_ICON,
 )
 from cstos.view.schedule.formatting import format_datetime_label, format_due
 
 __all__ = [
     "badge",
-    "category_badge",
     "due_badge",
     "progress_badge",
+    "project_badge",
 ]
 
 
@@ -58,12 +57,19 @@ def badge(
     )
 
 
-def category_badge(schedule: Schedule) -> ui.Control:
-    """分类角标：图标 + 名字。"""
+def project_badge(project: str) -> ui.Control | None:
+    """项目角标：文件夹图标 + 项目名；未关联项目时返回 ``None``。
+
+    项目不再是"三选一的类别"，而是一条日程归属的某件具体事情：文案直接写
+    项目名，悬停补一句完整说明，避免长名字在窄行里被截断后读不懂。
+    """
+    if not project:
+        return None
     return badge(
-        CATEGORY_LABEL[schedule.category],
-        CATEGORY_COLOR[schedule.category],
-        icon=CATEGORY_ICON[schedule.category],
+        project,
+        PROJECT_COLOR,
+        icon=PROJECT_ICON,
+        tooltip=f"项目：{project}",
     )
 
 
@@ -71,7 +77,7 @@ def progress_badge(done: int, total: int, color: str) -> ui.Control:
     """子日程进度角标：``1/3``，悬停说清是哪一边的数。
 
     父日程一眼要能看出"这摊子还剩多少"；把它放在标题旁边，而不是塞进行末的
-    一堆角标里 —— 它说的是这一条日程自己，不是它的分类或期限。
+    一堆角标里 —— 它说的是这一条日程自己，不是它的项目或期限。
     """
     return badge(
         f"{done}/{total}",

@@ -20,7 +20,7 @@ import ui
 from cstos.models.schedule.enums import ScheduleStatus
 from cstos.models.schedule.state import ScheduleRow
 from cstos.view.hooks import hover_entered
-from cstos.view.schedule.badges import badge, category_badge, due_badge, progress_badge
+from cstos.view.schedule.badges import badge, due_badge, progress_badge, project_badge
 from cstos.view.schedule.controls import icon_action
 from cstos.view.schedule.design import (
     QUADRANT_COLOR,
@@ -72,6 +72,7 @@ def ScheduleRowItem(
             set_hovered(value)
 
     labels = [item.strip() for item in schedule.labels.split(",") if item.strip()]
+    project_chip = project_badge(schedule.project)
 
     def body(handle_view: ui.Control, nesting: bool) -> ui.Control:
         """行内容；``handle_view`` 是行首那枚手柄图标，``nesting`` 为真时换成"收进来"的样子。"""
@@ -156,7 +157,7 @@ def ScheduleRowItem(
                             alignment=ui.MainAxisAlignment.CENTER,
                             expand=True,
                         ),
-                        category_badge(schedule),
+                        *([project_chip] if project_chip is not None else []),
                         *([due_badge(schedule)] if schedule.due_date else []),
                         *(
                             [

@@ -15,15 +15,42 @@ import asyncio
 from dataclasses import dataclass
 
 from cstos.infra.database import SqliteDatabase
+from cstos.infra.project_management.project_repository import SqlProjectRepository
+from cstos.infra.project_management.protocols import ProjectRepository
 from cstos.infra.schedule import (
     ApschedulerGateway,
     SqliteBackgroundRepository,
     SqliteScheduleRepository,
 )
-from cstos.service.schedule import BackgroundServiceImpl, ScheduleServiceImpl
+from cstos.service.schedule import (
+    BackgroundServiceImpl,
+    ProjectCatalog,
+    ScheduleServiceImpl,
+)
 from cstos.viewmodel.schedule import ScheduleViewModelImpl
 
-__all__ = ["ScheduleApplication", "build_application"]
+__all__ = ["ProjectNameCatalog", "ScheduleApplication", "build_application"]
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectNameCatalog:
+    """日程「项目」下拉的只读目录：直接读项目管理台账里的项目名称。
+
+    只复用同一张项目表（不经过项目管理的服务层与视图模型）：每次打开表单
+    按需读取一次，项目新增 / 改名 / 删除后无需重启即可在下拉里看到最新结果。
+    名称去首尾空白、去空、去重后按名称排序；重名项目在下拉里只占一个选项。
+    """
+
+    projects: ProjectRepository
+
+    def project_names(self) -> tuple[str, ...]:
+        """返回全部项目名称（去重、按名称排序）。"""
+        names = {
+            project.name.strip()
+            for project in self.projects.list_all()
+            if project.name.strip()
+        }
+        return tuple(sorted(names))
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +59,7 @@ class ScheduleApplication:
 
     database: SqliteDatabase
     schedules: ScheduleServiceImpl
+    projects: ProjectCatalog
 
     def create_view_model(
         self,
@@ -51,7 +79,11 @@ class ScheduleApplication:
             ApschedulerGateway(),
         )
         background.initialize()
-        view_model = ScheduleViewModelImpl(self.schedules, background=background)
+        view_model = ScheduleViewModelImpl(
+            self.schedules,
+            background=background,
+            projects=self.projects,
+        )
         view_model.bootstrap()
         if loop is not None:
             view_model.start_background(loop)
@@ -70,4 +102,8 @@ def build_application(database: SqliteDatabase) -> ScheduleApplication:
     repository = SqliteScheduleRepository(database)
     schedules = ScheduleServiceImpl(repository)
     schedules.initialize()
-    return ScheduleApplication(database=database, schedules=schedules)
+    return ScheduleApplication(
+        database=database,
+        schedules=schedules,
+        projects=ProjectNameCatalog(SqlProjectRepository(database)),
+    )

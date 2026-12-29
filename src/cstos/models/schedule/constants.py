@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 from cstos.models.schedule.enums import (
-    Category,
     FilterStatus,
     IntervalUnit,
     JobKind,
@@ -22,7 +21,6 @@ from cstos.models.schedule.enums import (
 from cstos.models.schedule.quadrant import Level, Quadrant
 
 __all__ = [
-    "CATEGORY_LABEL",
     "IMPORTANCE_LABEL",
     "INTERVAL_UNIT_LABEL",
     "JOB_KIND_LABEL",
@@ -63,11 +61,6 @@ QUADRANT_HINT: dict[str, str] = {
     Quadrant.PLAN.value: "重要不紧急：安排时间做",
     Quadrant.DELEGATE.value: "紧急不重要：交给别人做",
     Quadrant.LATER.value: "不重要也不紧急：有空再说",
-}
-CATEGORY_LABEL: dict[str, str] = {
-    Category.WORK.value: "工作",
-    Category.STUDY.value: "学习",
-    Category.LIFE.value: "生活",
 }
 SCHEDULE_STATUS_LABEL: dict[str, str] = {
     ScheduleStatus.PENDING.value: "进行中",

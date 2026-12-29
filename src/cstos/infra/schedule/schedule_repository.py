@@ -7,7 +7,11 @@ from __future__ import annotations
 
 from sqlmodel import SQLModel, func, select
 
-from cstos.infra.database import SqliteDatabase, rename_legacy_tables
+from cstos.infra.database import (
+    SqliteDatabase,
+    migrate_schedule_project_column,
+    rename_legacy_tables,
+)
 from cstos.infra.schedule.ports import ScheduleRepository
 from cstos.models.schedule.clock import utc_now
 from cstos.models.schedule.enums import ScheduleStatus
@@ -27,8 +31,9 @@ class SqliteScheduleRepository(ScheduleRepository):
         self._db = database
 
     def initialize(self) -> None:
-        """迁移历史表名并建表（幂等）。"""
+        """迁移历史表名与列名并建表（幂等）。"""
         rename_legacy_tables(self._db.engine)
+        migrate_schedule_project_column(self._db.engine)
         SQLModel.metadata.create_all(self._db.engine)
 
     def list(self) -> list[Schedule]:
@@ -52,7 +57,7 @@ class SqliteScheduleRepository(ScheduleRepository):
                 title=draft.title,
                 importance=draft.importance,
                 urgency=draft.urgency,
-                category=draft.category,
+                project=draft.project,
                 note=draft.note,
                 labels=draft.labels,
                 due_date=draft.due_date,

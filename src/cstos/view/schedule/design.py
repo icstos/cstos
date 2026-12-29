@@ -18,19 +18,19 @@ from __future__ import annotations
 
 import ui
 
-from cstos.models.schedule.enums import Category, JobKind
+from cstos.models.schedule.enums import JobKind
 from cstos.models.schedule.quadrant import Quadrant
 
 __all__ = [
     "CALENDAR_CHIP_ALPHA",
     "CALENDAR_CHIP_HOVER_ALPHA",
     "CALENDAR_LINE",
-    "CATEGORY_COLOR",
-    "CATEGORY_ICON",
     "DUE_COLOR",
     "DUE_ICON",
     "JOB_KIND_COLOR",
     "JOB_KIND_ICON",
+    "PROJECT_COLOR",
+    "PROJECT_ICON",
     "QUADRANT_COLOR",
     "QUADRANT_EDGE_ALPHA",
     "QUADRANT_EDGE_HOVER_ALPHA",
@@ -142,17 +142,10 @@ JOB_KIND_ICON: dict[str, str] = {
     JobKind.REFRESH.value: ui.Icons.SYNC,
 }
 
-#: 分类：用主题角色而不是手抄色值，明暗主题下保持同一族性格。
-CATEGORY_COLOR: dict[str, str] = {
-    Category.WORK.value: ui.Colors.PRIMARY,
-    Category.STUDY.value: ui.Colors.TERTIARY,
-    Category.LIFE.value: ui.Colors.SECONDARY,
-}
-CATEGORY_ICON: dict[str, str] = {
-    Category.WORK.value: ui.Icons.WORK_OUTLINED,
-    Category.STUDY.value: ui.Icons.SCHOOL_OUTLINED,
-    Category.LIFE.value: ui.Icons.HOME_OUTLINED,
-}
+#: 项目：单一口径。项目名称本身不带类别语义，全部走主题主色 + 文件夹图标，
+#: 与项目管理模块里的项目图标同源，明暗主题下保持同一族性格。
+PROJECT_COLOR: str = ui.Colors.PRIMARY
+PROJECT_ICON: str = ui.Icons.FOLDER_OUTLINED
 
 #: 截止日徽标：逾期是"要抓紧"，用 danger 文字档；今天 / 明天是提醒，用 warning；
 #: 其余日期只是信息，走次级文字。语气词由 ``view.formatting.format_due`` 给。

@@ -87,6 +87,37 @@ def test_container_factory_builds_view_model_on_host_database(container) -> None
     assert "tasks" not in tables
 
 
+def test_schedule_project_options_follow_project_management(container) -> None:
+    """「项目」下拉候选来自项目管理台账：按名称去重排序，保存后写回日程。"""
+    from cstos.infra.project_management.project_repository import SqlProjectRepository
+    from cstos.models.project_management.enums import Permission
+    from cstos.models.schedule.state import ScheduleDraft
+
+    database = container.workspace_service._repository._database
+    repository = SqlProjectRepository(database)
+    repository.create(
+        name=" Beta ", local_path="D:/beta", permission=Permission.PUBLIC
+    )
+    repository.create(
+        name="Alpha", local_path="D:/alpha", permission=Permission.PRIVATE
+    )
+    repository.create(
+        name="Alpha", local_path="D:/alpha-copy", permission=Permission.PRIVATE
+    )
+
+    vm = container.build_schedule_view_model()
+    vm.open_add()
+    assert vm.view.project_names == ("Alpha", "Beta")
+    vm.save_form(ScheduleDraft(title="项目联调", project="Beta"))
+    created = next(item for item in vm.view.all_schedules if item.title == "项目联调")
+    assert created.project == "Beta"
+
+    vm.open_edit(created.id)
+    assert vm.view.project_names == ("Alpha", "Beta")
+    assert vm.view.editing_schedule is not None
+    assert vm.view.editing_schedule.project == "Beta"
+
+
 def test_container_exposes_factory_not_socket_channel(container) -> None:
     """容器只下发装配工厂；日程管理不再需要 URL 与启动器。"""
     assert callable(container.build_schedule_view_model)
@@ -147,6 +178,18 @@ def test_schedule_sources_use_schedule_terminology_only() -> None:
                 f"{path.relative_to(_ROOT)} 含旧标识符 {match.group(0)!r}"
             )
     assert not offenders, "日程模块仍残留旧术语：\n" + "\n".join(offenders)
+
+
+def test_schedule_sources_drop_category_taxonomy() -> None:
+    """工作 / 学习 / 生活的分类已整体替换为项目：日程模块不再出现分类标识符与文案。"""
+    tokens = ("category", "Category", "CATEGORY", "分类")
+    offenders: list[str] = []
+    for path in _schedule_sources():
+        text = path.read_text(encoding="utf-8")
+        for token in tokens:
+            if token in text:
+                offenders.append(f"{path.relative_to(_ROOT)} 含旧分类词 {token!r}")
+    assert not offenders, "日程模块仍残留分类旧词：\n" + "\n".join(offenders)
 
 
 def test_sidebar_terminology_matches_schedule_domain() -> None:

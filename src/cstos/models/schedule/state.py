@@ -27,7 +27,6 @@ from cstos.models.schedule.background import (
 )
 from cstos.models.schedule.enums import (
     CalendarMode,
-    Category,
     ScheduleStatus,
     Section,
     ViewMode,
@@ -66,7 +65,6 @@ class AppState:
     schedules: tuple[Schedule, ...] = ()
     section: Section = Section.TODAY
     view_mode: ViewMode = ViewMode.LIST
-    category: str = "all"
     status: str = "all"
     focus_mode: bool = False
     search_query: str = ""
@@ -74,6 +72,8 @@ class AppState:
     form_open: bool = False
     editing_id: int | None = None
     form_seed: FormSeed = FormSeed()
+    #: 表单「项目」下拉的候选：打开新建 / 编辑表单时从项目管理台账刷新。
+    project_names: tuple[str, ...] = ()
     delete_id: int | None = None
     #: 日历锚点日：月视图看它所在的月、周视图看它所在的周、年视图看它所在的年；
     #: 三种粒度共用一个锚点，切换粒度时不会"跳回今天"。
@@ -218,7 +218,6 @@ class ViewState:
     view_mode: ViewMode
     completed: int
     total: int
-    category: str
     status: str
     focus_mode: bool
     search_query: str
@@ -228,6 +227,7 @@ class ViewState:
     editing_schedule: Schedule | None
     form_seed: FormSeed
     form_parent: Schedule | None
+    project_names: tuple[str, ...]
     delete_id: int | None
     delete_target: Schedule | None
     delete_children: int
@@ -243,7 +243,8 @@ class ScheduleDraft:
     title: str
     importance: str = Level.HIGH.value
     urgency: str = Level.LOW.value
-    category: str = Category.WORK.value
+    #: 所属项目名称；``""`` = 未关联项目。
+    project: str = ""
     note: str = ""
     labels: str = ""
     due_date: date | None = None
@@ -258,7 +259,7 @@ class ScheduleChanges(TypedDict, total=False):
     title: str
     importance: str
     urgency: str
-    category: str
+    project: str
     labels: str
     note: str
     sort_order: int

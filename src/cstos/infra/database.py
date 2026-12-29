@@ -41,6 +41,11 @@ _BACKFILL_UNREAD_COUNT = """
 #: 历史表名 → 现行表名：改名不丢数据，在建表前把旧表原样改名（幂等）。
 _LEGACY_TABLES: tuple[tuple[str, str], ...] = (("tasks", "schedules"),)
 
+#: 日程表旧版「分类」枚举值：迁移为「项目」后不再有意义，统一清空为未指定。
+_SCHEDULE_LEGACY_CATEGORY_VALUES: tuple[str, ...] = ("work", "study", "life")
+#: 旧版分类列可能留下的索引名（表改名不会跟着改索引名，两种都要收）。
+_LEGACY_CATEGORY_INDEXES: tuple[str, ...] = ("ix_schedules_category", "ix_tasks_category")
+
 
 def rename_legacy_tables(engine: Engine) -> tuple[tuple[str, str], ...]:
     """把历史表名原样改名为现行表名（幂等），返回实际发生的改名。
@@ -71,6 +76,51 @@ def rename_legacy_tables(engine: Engine) -> tuple[tuple[str, str], ...]:
     for old, new in renamed:
         logger.info("数据表已迁移: %s → %s", old, new)
     return tuple(renamed)
+
+
+def migrate_schedule_project_column(engine: Engine) -> bool:
+    """把日程表的旧 ``category`` 列原地迁移为 ``project`` 列（幂等）。
+
+    只在 ``schedules`` 表存在、且仍是旧列名 ``category`` 时执行：
+    ``ALTER TABLE ... RENAME COLUMN`` 保留其余列数据，旧分类值（工作 / 学习 / 生活）
+    清空为未指定 —— 它们不是项目名，留着会让界面显示一个不存在的项目。
+    独立装配日程仓储（不经过宿主初始化）时也调用它，两条路径都能完成升级。
+
+    Args:
+        engine: 已配置的 SQLAlchemy 引擎。
+
+    Returns:
+        确实执行了迁移返回 ``True``；表不存在或已是新结构返回 ``False``。
+    """
+    with engine.begin() as connection:
+        existing = {
+            row[0]
+            for row in connection.execute(
+                text("SELECT name FROM sqlite_master WHERE type = 'table'")
+            )
+        }
+        if "schedules" not in existing:
+            return False
+        columns = {
+            row[1]
+            for row in connection.execute(text('PRAGMA table_info("schedules")'))
+        }
+        if "project" in columns or "category" not in columns:
+            return False
+        connection.execute(
+            text('ALTER TABLE "schedules" RENAME COLUMN "category" TO "project"')
+        )
+        for index_name in _LEGACY_CATEGORY_INDEXES:
+            connection.execute(text(f'DROP INDEX IF EXISTS "{index_name}"'))
+        connection.execute(
+            text('CREATE INDEX IF NOT EXISTS "ix_schedules_project" ON "schedules" ("project")')
+        )
+        placeholders = ", ".join(f"'{value}'" for value in _SCHEDULE_LEGACY_CATEGORY_VALUES)
+        connection.execute(
+            text(f'UPDATE "schedules" SET "project" = \'\' WHERE "project" IN ({placeholders})')
+        )
+    logger.info("schedules 表列已迁移: category → project（旧分类值已清空）")
+    return True
 
 
 class SqliteDatabase:
@@ -132,6 +182,7 @@ class SqliteDatabase:
             seeder: 数据库为空时调用的种子填充回调。
         """
         rename_legacy_tables(self.engine)
+        migrate_schedule_project_column(self.engine)
         SQLModel.metadata.create_all(self.engine)
         self._migrate_item_columns()
         with self.session() as session:

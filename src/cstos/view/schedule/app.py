@@ -17,7 +17,7 @@ from collections.abc import Callable
 
 import ui
 
-from cstos.models.schedule.enums import Category, Section, ViewMode
+from cstos.models.schedule.enums import Section, ViewMode
 from cstos.models.schedule.quadrant import Level, Quadrant
 from cstos.models.schedule.state import ScheduleDraft, ViewState
 from cstos.view.schedule.background import BackgroundActions, BackgroundPage
@@ -137,7 +137,7 @@ def App(*, vm: ScheduleViewModel) -> ui.Control:
                 title=read_text("title"),
                 importance=str(form_registry.get("importance", Level.HIGH.value)),
                 urgency=str(form_registry.get("urgency", Level.LOW.value)),
-                category=str(form_registry.get("category", Category.WORK.value)),
+                project=str(form_registry.get("project", "") or ""),
                 note=read_text("note"),
                 labels=read_text("labels"),
                 due_date=due.value,
@@ -190,6 +190,7 @@ def App(*, vm: ScheduleViewModel) -> ui.Control:
                 form=form_registry,
                 seed=state.form_seed.quadrant,
                 parent=state.form_parent,
+                projects=state.project_names,
                 key=f"schedule-form-{state.editing_id or 'new'}",
             ),
             actions=[
@@ -396,10 +397,8 @@ def App(*, vm: ScheduleViewModel) -> ui.Control:
                 ),
                 ui.Container(
                     content=FilterBar(
-                        category=state.category,
                         status=state.status,
                         focus_mode=state.focus_mode,
-                        on_category=vm.set_category,
                         on_status=vm.set_status,
                         on_focus=vm.toggle_focus,
                     ),
