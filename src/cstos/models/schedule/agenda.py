@@ -18,6 +18,10 @@
 
 时区：库里存 UTC，这里一律换算成本地时间 —— 日历按用户的一天划分，不按 UTC 的一天。
 
+周视图的时间轴把一天切成 **19 段**：凌晨 0–6 点合并成一段（不占 6 份高度），
+6–24 点每小时一段。分段表 :data:`WEEK_SLOTS` 与归位函数 :func:`timeline_grid`
+都是纯函数：界面只负责把每一段画成一行，不用自己算"几点落在哪一格"。
+
 全部是纯函数，只吃 :class:`~cstos.models.schedule.schedule.Schedule` 列表：脱离会话即可断言，
 视图与视图模型都不必自己算日期。
 """
@@ -34,13 +38,16 @@ from cstos.models.schedule.quadrant import QUADRANT_ORDER, Quadrant
 from cstos.models.schedule.schedule import Schedule
 
 __all__ = [
+    "NIGHT_END_HOUR",
     "WEEKDAY_LABELS",
+    "WEEK_SLOTS",
     "AgendaEntry",
     "AgendaRow",
     "CalendarDay",
     "DayCell",
     "DayLoad",
     "EntryKind",
+    "TimelineSlot",
     "YearMonth",
     "approximate_at",
     "day_view",
@@ -49,12 +56,19 @@ __all__ = [
     "month_of_week",
     "month_weeks",
     "shift_month",
+    "slot_for_hour",
+    "timeline_grid",
     "unscheduled_count",
     "week_days",
     "week_index",
     "week_start",
     "year_months",
 ]
+
+#: 周视图时间轴：凌晨 0 点到这个整点合并成一段，之后每小时一段。
+NIGHT_END_HOUR: int = 6
+#: 周视图时间轴覆盖的终点（不含）：一天结束于 24 点。
+_DAY_END_HOUR: int = 24
 
 #: 周一开头的星期缩写：桌面日历的通行排法，也和 ``format_today`` 的"周X"一致。
 WEEKDAY_LABELS: tuple[str, ...] = ("一", "二", "三", "四", "五", "六", "日")
@@ -434,6 +448,88 @@ def week_days(schedules: Sequence[Schedule], monday: date) -> tuple[DayCell, ...
     return tuple(
         _cell(monday + timedelta(days=offset), buckets.get(monday + timedelta(days=offset), ()))
         for offset in range(7)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class TimelineSlot:
+    """周视图时间轴的一段：凌晨一段，其余每小时一段。
+
+    ``start_hour`` 含、``end_hour`` 不含（半开区间），于是 0–6 点这一段
+    装得下 00:00–05:59 的所有条目，6 点整归到「06:00」那一格。
+    """
+
+    index: int
+    start_hour: int
+    end_hour: int
+
+    @property
+    def label(self) -> str:
+        """行首刻度：跨多小时的段写成 ``00–06``，单小时段写成 ``06:00``。"""
+        if self.collapsed:
+            return f"{self.start_hour:02d}–{self.end_hour:02d}"
+        return f"{self.start_hour:02d}:00"
+
+    @property
+    def collapsed(self) -> bool:
+        """这一段是不是把多小时的凌晨合并成了一行。"""
+        return self.end_hour - self.start_hour > 1
+
+    def holds(self, hour: int) -> bool:
+        """整点 ``hour`` 是否落在这段里。"""
+        return self.start_hour <= hour < self.end_hour
+
+
+def _build_week_slots() -> tuple[TimelineSlot, ...]:
+    """19 段：``00–06`` 一段，``06:00`` 到 ``23:00`` 每小时一段。"""
+    return (
+        TimelineSlot(0, 0, NIGHT_END_HOUR),
+        *(
+            TimelineSlot(hour - NIGHT_END_HOUR + 1, hour, hour + 1)
+            for hour in range(NIGHT_END_HOUR, _DAY_END_HOUR)
+        ),
+    )
+
+
+#: 周视图时间轴的固定分段（顺序即界面自上而下的顺序）。
+WEEK_SLOTS: tuple[TimelineSlot, ...] = _build_week_slots()
+
+#: 整点 → 段下标：0–5 点都落到第 0 段，6 点整落到第 1 段，之后每小时顺延。
+_HOUR_SLOT: tuple[int, ...] = tuple(
+    next(index for index, slot in enumerate(WEEK_SLOTS) if slot.holds(hour))
+    for hour in range(_DAY_END_HOUR)
+)
+
+
+def slot_for_hour(hour: int) -> TimelineSlot:
+    """整点落在时间轴的哪一段；越界值夹到两端（界面不因脏数据崩）。"""
+    safe_hour = min(_DAY_END_HOUR - 1, max(0, hour))
+    return WEEK_SLOTS[_HOUR_SLOT[safe_hour]]
+
+
+def timeline_grid(
+    days: Sequence[DayCell],
+) -> tuple[tuple[tuple[AgendaEntry, ...], ...], ...]:
+    """把七天的条目按时间轴归位：``[slot][day]`` 的二维条目表。
+
+    每格内的条目保持 :func:`week_days` 给出的顺序（按时刻、未完成在前、再按轻重），
+    视图取第一枚作代表、其余收进「+N」，不用再排序。
+
+    Args:
+        days: 周视图的七个 :class:`DayCell`（周一 → 周日）。
+
+    Returns:
+        外层与 :data:`WEEK_SLOTS` 等长（19 行），内层与 ``days`` 等长（7 列）。
+    """
+    buckets: list[list[list[AgendaEntry]]] = [
+        [[] for _ in days] for _ in WEEK_SLOTS
+    ]
+    for day_index, cell in enumerate(days):
+        for entry in cell.entries:
+            row = _HOUR_SLOT[min(_DAY_END_HOUR - 1, max(0, entry.hour))]
+            buckets[row][day_index].append(entry)
+    return tuple(
+        tuple(tuple(entries) for entries in row) for row in buckets
     )
 
 

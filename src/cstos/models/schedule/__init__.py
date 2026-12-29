@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 from cstos.models.schedule.agenda import (
+    WEEK_SLOTS,
     AgendaEntry,
     AgendaRow,
     CalendarDay,
     DayCell,
     EntryKind,
+    TimelineSlot,
     month_weeks,
+    slot_for_hour,
+    timeline_grid,
 )
 from cstos.models.schedule.background import (
     BackgroundAlert,
@@ -91,6 +95,7 @@ __all__ = [
     "SCHEDULE_STATUS_LABEL",
     "STATUS_LABEL",
     "URGENCY_LABEL",
+    "WEEK_SLOTS",
     "AgendaEntry",
     "AgendaRow",
     "AppState",
@@ -129,6 +134,7 @@ __all__ = [
     "ScheduleStatus",
     "Section",
     "Shortcut",
+    "TimelineSlot",
     "ToastTone",
     "ViewMode",
     "ViewState",
@@ -141,4 +147,6 @@ __all__ = [
     "parent_refusal",
     "placement_index",
     "quadrant_of",
+    "slot_for_hour",
+    "timeline_grid",
 ]

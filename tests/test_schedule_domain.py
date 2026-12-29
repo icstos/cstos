@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 import pytest
 from sqlalchemy import inspect, text
@@ -203,6 +203,70 @@ def test_schedule_service_crud_filter_and_hierarchy(tmp_path) -> None:
     assert service.delete_schedule(parent.id) is True
     assert service.get_schedule(child.id) is None
     assert [schedule.id for schedule in service.list_schedules()] == [disabled.id]
+
+
+def test_week_timeline_slots_cover_full_day() -> None:
+    """周时间轴 19 段：00–06 一段、06:00–23:00 每小时一段，无缝覆盖 0–24 点。"""
+    from cstos.models.schedule.agenda import (
+        NIGHT_END_HOUR,
+        WEEK_SLOTS,
+        slot_for_hour,
+    )
+
+    assert NIGHT_END_HOUR == 6
+    assert len(WEEK_SLOTS) == 19
+    assert [slot.label for slot in WEEK_SLOTS[:3]] == ["00–06", "06:00", "07:00"]
+    assert WEEK_SLOTS[-1].label == "23:00"
+    assert (WEEK_SLOTS[0].start_hour, WEEK_SLOTS[0].end_hour) == (0, 6)
+    assert WEEK_SLOTS[0].collapsed is True
+    assert all(not slot.collapsed for slot in WEEK_SLOTS[1:])
+    assert [slot.index for slot in WEEK_SLOTS] == list(range(19))
+
+    # 首段从 0 点起，相邻两段首尾相接，最后一段收在 24 点
+    assert WEEK_SLOTS[0].start_hour == 0
+    for previous, current in zip(WEEK_SLOTS, WEEK_SLOTS[1:]):
+        assert previous.end_hour == current.start_hour
+    assert WEEK_SLOTS[-1].end_hour == 24
+
+    assert slot_for_hour(0) is WEEK_SLOTS[0]
+    assert slot_for_hour(5) is WEEK_SLOTS[0]
+    assert slot_for_hour(6) is WEEK_SLOTS[1]
+    assert slot_for_hour(9) is WEEK_SLOTS[4]
+    assert slot_for_hour(23) is WEEK_SLOTS[-1]
+    # 越界整点夹到两端，界面不因脏数据崩
+    assert slot_for_hour(-1) is WEEK_SLOTS[0]
+    assert slot_for_hour(30) is WEEK_SLOTS[-1]
+
+
+def test_timeline_grid_places_entries_into_hour_rows() -> None:
+    """周视图时间轴投影：每条日程落进所属时段格，同格多条保持既有顺序。"""
+    from cstos.models.schedule.agenda import WEEK_SLOTS, timeline_grid, week_days
+
+    monday = date(2026, 12, 21)
+    tuesday = monday + timedelta(days=1)
+    schedules = [
+        _schedule(1, "凌晨整理", due=monday, at=time(3, 30)),
+        _schedule(2, "六点晨跑", due=monday, at=time(6, 0)),
+        _schedule(3, "九点评审", due=monday, at=time(9, 10)),
+        _schedule(4, "九点半沟通", due=monday, at=time(9, 50)),
+        _schedule(5, "周二夜里", due=tuesday, at=time(23, 45)),
+    ]
+    days = week_days(schedules, monday)
+    grid = timeline_grid(days)
+
+    assert len(grid) == len(WEEK_SLOTS) == 19
+    assert all(len(row) == 7 for row in grid)
+    assert [entry.schedule.title for entry in grid[0][0]] == ["凌晨整理"]
+    assert [entry.schedule.title for entry in grid[1][0]] == ["六点晨跑"]
+    # 09:10 与 09:50 同属 09:00 段（下标 4），按时刻先后排列
+    assert [entry.schedule.title for entry in grid[4][0]] == [
+        "九点评审",
+        "九点半沟通",
+    ]
+    assert [entry.schedule.title for entry in grid[-1][1]] == ["周二夜里"]
+    assert grid[0][1] == ()
+    assert grid[2][0] == ()
+    assert sum(len(cell) for row in grid for cell in row) == 5
 
 
 def test_legacy_tasks_table_is_migrated_to_schedules(tmp_path) -> None:

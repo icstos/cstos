@@ -5,8 +5,9 @@
 * **月** —— 六周网格，每格摊开那一天的简易日程：小字日程条按时刻排（定时的是真实时刻，
   只定日期的是象限大致时段），时间在前、标题在后，底色即状态（绿 = 已完成并带删除线，
   象限色 = 进行中）。放不下的收进「+N 更多」。
-* **周** —— 周一至周日七列，每列是那天的时间轴：每条约一张小卡片（时刻 + 标题），
-  列头给出"剩几条 / 完成几条"，今天那一列淡主色底。窄了就用两行排，横排塞不下。
+* **周** —— 左侧一列时间轴（00–06 合并成一段，06:00–23:00 每小时一段，铺满整块
+  纵向区域），右侧周一至周日七列：每条日程落在所属时段格里（底色与左竖条 = 状态 /
+  象限色），同格放不下的收进「+N」，列头给出进行中 / 已完成计数，今天那一列淡主色底。
 * **年** —— 十二个月各一张迷你月历，格子深浅 = 当天日程条数（按全年峰值归一，
   所以月份之间可以互相比）。点月份标题跳回那个月。
 
@@ -22,14 +23,17 @@ from datetime import date
 import ui
 
 from cstos.models.schedule.agenda import (
+    WEEK_SLOTS,
     WEEKDAY_LABELS,
     AgendaEntry,
     AgendaRow,
     CalendarDay,
     DayCell,
     DayLoad,
+    TimelineSlot,
     YearMonth,
     month_weeks,
+    timeline_grid,
 )
 from cstos.models.schedule.constants import (
     CATEGORY_LABEL,
@@ -435,59 +439,194 @@ def MonthGrid(
 
 
 # --------------------------------------------------------------------------- 周视图
+#: 时间轴左侧刻度列的宽度：容得下「00–06」「23:00」，七列正文与列头才能对齐。
+WEEK_GUTTER_WIDTH: int = 52
+
+#: 时段行的最小高度：再矮就放不下一行标题，矮窗口改为纵向滚动。
+WEEK_MIN_ROW_HEIGHT: float = 24.0
+
+#: 尚未量到可用高度（首帧）时的行高：按默认窗口估算，量到后立即贴合。
+WEEK_DEFAULT_ROW_HEIGHT: float = 28.0
+
+#: 时间轴底部封口线的厚度：从可分配高度里先扣掉它，铺满时不会多出滚动条。
+_TIMELINE_BOTTOM_LINE: int = 1
+
+#: 时间轴共 19 段：0–6 点一段 + 6–24 点每小时一段。
+_WEEK_SLOT_COUNT: int = len(WEEK_SLOTS)
+
+
+def week_row_height(available: float) -> float:
+    """按可用高度算出时段行高：铺满整块高度，但不低于可读下限。
+
+    Args:
+        available: 时间轴正文区的可用高度（逻辑像素）；``<= 0`` 表示尚未测量。
+
+    Returns:
+        每一段的高度。空间足够时 ``19 × 行高 + 底线 == available``，正好铺满
+        纵向区域；矮窗口封顶在下限，由外层纵向滚动承接。
+    """
+    if available <= 0:
+        return WEEK_DEFAULT_ROW_HEIGHT
+    usable = max(0.0, available - _TIMELINE_BOTTOM_LINE)
+    return max(WEEK_MIN_ROW_HEIGHT, usable / _WEEK_SLOT_COUNT)
+
+
 @ui.component
-def _week_item(entry: AgendaEntry, *, on_open: ScheduleHandler) -> ui.Control:
-    """周视图里的一条：时刻一行、标题一行 —— 列窄，横排塞不下，竖着排反而好读。"""
+def _timeline_chip(
+    entry: AgendaEntry, *, height: float, on_open: ScheduleHandler
+) -> ui.Control:
+    """时间轴上的一枚日程块：单行标题，底色与左竖条即状态 / 象限色。"""
     hovered, set_hovered = ui.use_state(False)
 
     schedule = entry.schedule
     accent = _accent(entry)
     alpha = CALENDAR_CHIP_HOVER_ALPHA if hovered else CALENDAR_CHIP_ALPHA
+    done = entry.is_done
 
     return ui.Container(
+        height=height,
+        expand=True,
         bgcolor=ui.Colors.with_opacity(alpha, accent),
         border=ui.Border.only(left=ui.BorderSide(3, accent)),
         border_radius=ui.RADIUS["md"],
-        padding=ui.Padding.symmetric(horizontal=6, vertical=5),
+        padding=ui.Padding.only(left=6, right=6),
+        alignment=ui.Alignment.CENTER_LEFT,
         tooltip=_entry_tooltip(entry),
-        on_click=lambda _: on_open(entry.schedule.id or 0),
+        on_click=lambda _: on_open(schedule.id or 0),
         on_hover=lambda event: set_hovered(hover_entered(event.data)),
+        content=ui.Text(
+            schedule.title,
+            size=ui.FONT_SIZE["small"],
+            weight=ui.FontWeight.W_500,
+            color=TEXT_MUTED if done else TEXT_PRIMARY,
+            max_lines=1,
+            no_wrap=True,
+            overflow=ui.TextOverflow.ELLIPSIS,
+            style=ui.TextStyle(
+                decoration=ui.TextDecoration.LINE_THROUGH if done else None
+            ),
+        ),
+    )
+
+
+def _overflow_tooltip(hidden: tuple[AgendaEntry, ...]) -> str:
+    """「+N」的悬停说明：列出最多三个被收起的标题，并说明点击去处。"""
+    names = "、".join(entry.schedule.title for entry in hidden[:3])
+    if len(hidden) > 3:
+        names += " 等"
+    return f"另 {len(hidden)} 条：{names}（点击查看当天全部）"
+
+
+def _overflow_badge(
+    hidden: tuple[AgendaEntry, ...],
+    *,
+    height: float,
+    on_open_day: Callable[[], None],
+) -> ui.Control:
+    """同一时段放不下的其余日程：一枚轻量「+N」，点它打开当天完整日程。"""
+    return ui.Container(
+        height=height,
+        padding=ui.Padding.symmetric(horizontal=4),
+        border_radius=ui.RADIUS["full"],
+        bgcolor=ui.accent_soft("primary"),
+        alignment=ui.Alignment.CENTER,
+        tooltip=_overflow_tooltip(hidden),
+        on_click=lambda _: on_open_day(),
+        content=ui.Text(
+            f"+{len(hidden)}",
+            size=ui.FONT_SIZE["caption"],
+            weight=ui.FontWeight.W_600,
+            color=ui.Colors.PRIMARY,
+            max_lines=1,
+            no_wrap=True,
+        ),
+    )
+
+
+def _timeline_cell(
+    entries: tuple[AgendaEntry, ...],
+    *,
+    row_height: float,
+    on_open: ScheduleHandler,
+    on_open_day: Callable[[], None],
+) -> ui.Control:
+    """某天 × 某时段的一格：第一枚日程铺满这一格，放不下的收进「+N」。
+
+    空格只留一条发丝上边线（横向网格线由这一行起笔）；有内容的格子把日程块
+    上下各留 2px，行高再小也不会贴到分隔线上。
+    """
+    line = ui.Border.only(top=ui.BorderSide(1, CALENDAR_LINE))
+    if not entries:
+        return ui.Container(height=row_height, border=line)
+
+    first, hidden = entries[0], entries[1:]
+    chip_height = max(16.0, row_height - 4)
+    controls: list[ui.Control] = [
+        _timeline_chip(
+            first,
+            key=f"wt-{first.schedule.id}",
+            height=chip_height,
+            on_open=on_open,
+        )
+    ]
+    if hidden:
+        controls.append(
+            _overflow_badge(
+                hidden, height=chip_height, on_open_day=on_open_day
+            )
+        )
+    return ui.Container(
+        height=row_height,
+        border=line,
+        padding=ui.Padding.symmetric(horizontal=3, vertical=2),
+        content=ui.Row(
+            spacing=3,
+            vertical_alignment=ui.CrossAxisAlignment.CENTER,
+            controls=controls,
+        ),
+    )
+
+
+def _gutter_cell(slot: TimelineSlot, *, row_height: float) -> ui.Control:
+    """时间轴左侧的一格刻度：整点标签贴着行顶的发丝线，与右侧时段行一一对应。"""
+    return ui.Container(
+        height=row_height,
+        border=ui.Border.only(top=ui.BorderSide(1, CALENDAR_LINE)),
+        padding=ui.Padding.only(left=ui.SPACE["1"], top=2),
+        alignment=ui.Alignment.TOP_LEFT,
+        content=ui.Text(
+            slot.label,
+            size=ui.FONT_SIZE["caption"],
+            weight=ui.FontWeight.W_500,
+            color=TEXT_MUTED,
+            max_lines=1,
+            no_wrap=True,
+        ),
+    )
+
+
+def _week_gutter(*, row_height: float) -> ui.Control:
+    """时间轴刻度列：19 段刻度 + 底部封口线，和七天正文同高同步。"""
+    return ui.Container(
+        width=WEEK_GUTTER_WIDTH,
+        border=ui.Border.only(right=ui.BorderSide(1, CALENDAR_LINE)),
         content=ui.Column(
-            spacing=1,
-            tight=True,
+            spacing=0,
             horizontal_alignment=ui.CrossAxisAlignment.STRETCH,
             controls=[
-                ui.Text(
-                    entry.clock,
-                    size=ui.FONT_SIZE["caption"],
-                    weight=ui.FontWeight.W_600,
-                    color=accent if entry.is_done else TEXT_SECONDARY,
-                    max_lines=1,
+                *(
+                    _gutter_cell(slot, row_height=row_height)
+                    for slot in WEEK_SLOTS
                 ),
-                ui.Text(
-                    schedule.title,
-                    size=ui.FONT_SIZE["small"],
-                    weight=ui.FontWeight.W_500,
-                    color=TEXT_MUTED if entry.is_done else TEXT_PRIMARY,
-                    max_lines=2,
-                    overflow=ui.TextOverflow.ELLIPSIS,
-                    style=ui.TextStyle(
-                        decoration=(
-                            ui.TextDecoration.LINE_THROUGH if entry.is_done else None
-                        )
-                    ),
-                ),
+                ui.Container(height=_TIMELINE_BOTTOM_LINE, bgcolor=CALENDAR_LINE),
             ],
         ),
     )
 
 
-@ui.component
-def _week_column(
-    cell: DayCell, *, is_today: bool, on_open_day: DayHandler, on_open_schedule: ScheduleHandler
-) -> ui.Control:
-    """一周里的一列：日期抬头 + 当天的时间轴（可滚动）。"""
-    header = ui.Column(
+def _week_header(cell: DayCell, *, is_today: bool) -> ui.Control:
+    """列头：星期 + 农历 + 日期圆徽，下一行是当天进度计数。"""
+    return ui.Column(
         spacing=2,
         tight=True,
         controls=[
@@ -530,82 +669,147 @@ def _week_column(
                 ],
             ),
             ui.Text(
-                f"{cell.pending} {_PENDING_LABEL} · {cell.done} {_DONE_LABEL}" if cell.total else "没有安排",
+                f"{cell.pending} {_PENDING_LABEL} · {cell.done} {_DONE_LABEL}"
+                if cell.total
+                else "没有安排",
                 size=ui.FONT_SIZE["caption"],
                 color=TEXT_MUTED,
                 max_lines=1,
+                no_wrap=True,
+                overflow=ui.TextOverflow.ELLIPSIS,
             ),
         ],
     )
 
-    body: ui.Control = (
-        ui.Column(
-            expand=True,
-            scroll=ui.ScrollMode.AUTO,
-            spacing=ui.SPACE["1"],
-            controls=[
-                _week_item(entry, key=f"wt-{entry.schedule.id}", on_open=on_open_schedule)
-                for entry in cell.entries
-            ],
-        )
-        if cell.entries
-        else ui.Container(expand=True)
-    )
 
+def _week_column(
+    cell: DayCell,
+    *,
+    column: tuple[tuple[AgendaEntry, ...], ...],
+    is_today: bool,
+    is_last: bool,
+    row_height: float,
+    on_open_day: DayHandler,
+    on_open: ScheduleHandler,
+) -> ui.Control:
+    """一周里的一列：19 个时段格自上而下铺满，格内日程块点击进详情。"""
+    def open_this_day() -> None:
+        on_open_day(cell.day)
+
+    controls: list[ui.Control] = [
+        _timeline_cell(
+            entries,
+            row_height=row_height,
+            on_open=on_open,
+            on_open_day=open_this_day,
+        )
+        for entries in column
+    ]
+    controls.append(
+        ui.Container(height=_TIMELINE_BOTTOM_LINE, bgcolor=CALENDAR_LINE)
+    )
     return ui.Container(
         expand=True,
+        bgcolor=ui.Colors.with_opacity(0.045, ui.Colors.PRIMARY)
+        if is_today
+        else None,
+        border=ui.Border.only(
+            right=None if is_last else ui.BorderSide(1, CALENDAR_LINE)
+        ),
         on_click=lambda _: on_open_day(cell.day),
         tooltip=f"查看 {cell.day.month}月{cell.day.day}日 的全部日程",
         content=ui.Column(
-            spacing=ui.SPACE["2"],
-            expand=True,
-            controls=[header, body],
+            spacing=0,
+            horizontal_alignment=ui.CrossAxisAlignment.STRETCH,
+            controls=controls,
         ),
     )
 
 
 @ui.component
 def WeekBoard(*, calendar: CalendarView, actions: CalendarActions) -> ui.Control:
-    """周视图：周一至周日七列，每列是那天的时间轴。"""
+    """周视图：左侧时间轴 + 周一至周日七列，19 个时段行铺满整块高度。
+
+    时间轴把凌晨 0–6 点并成一段、6–24 点每小时一段；每条日程落在所属时段的
+    格子里，同一格放不下的收进「+N」（点它看当天完整日程）。行高由测得的可用
+    高度均分（:func:`week_row_height`）：高窗口恰好铺满纵向区域，矮窗口保底
+    可读高度并转为纵向滚动。
+    """
+    measured, set_measured = ui.use_state(0.0)
+
+    def handle_size(event: ui.LayoutSizeChangeEvent) -> None:
+        # 差不到 1px 的抖动不必重渲染：翻来覆去地量会让画面发抖
+        height = float(event.height)
+        if abs(height - measured) >= 1:
+            set_measured(height)
+
+    row_height = week_row_height(measured)
     today = date.today()
-    columns: list[ui.Control] = []
-    for index, cell in enumerate(calendar.week_days):
-        is_today = cell.day == today
-        columns.append(
+    days = calendar.week_days
+    grid = timeline_grid(days)
+    # grid 是「时段 × 天」；转置成每天一列（19 个时段格），与列头一一对齐。
+    day_columns = tuple(zip(*grid, strict=True)) if days else ()
+
+    headers: list[ui.Control] = [
+        ui.Container(width=WEEK_GUTTER_WIDTH),
+        *(
             ui.Container(
-                # 只给 expand：七列等分。再叠一个 width，宽度会溢出卡片把最后一列裁掉
                 expand=True,
-                bgcolor=ui.Colors.with_opacity(0.045, ui.Colors.PRIMARY)
-                if is_today
-                else None,
-                border=ui.Border.only(
-                    right=None
-                    if index == len(calendar.week_days) - 1
-                    else ui.BorderSide(1, CALENDAR_LINE)
+                padding=ui.Padding.only(
+                    left=ui.SPACE["2"], right=ui.SPACE["2"], bottom=ui.SPACE["2"]
                 ),
-                padding=ui.Padding.symmetric(
-                    horizontal=ui.SPACE["2"], vertical=ui.SPACE["3"]
-                ),
-                content=_week_column(
-                    cell,
-                    key=f"week-{cell.day.isoformat()}",
-                    is_today=is_today,
-                    on_open_day=actions.open_day,
-                    on_open_schedule=actions.open_schedule,
-                ),
+                on_click=lambda _, day=cell.day: actions.open_day(day),
+                tooltip=f"查看 {cell.day.month}月{cell.day.day}日 的全部日程",
+                content=_week_header(cell, is_today=cell.day == today),
             )
-        )
-
-    return ui.Container(
-        expand=True,
-        content=ui.Row(
-            spacing=0,
-            expand=True,
-            vertical_alignment=ui.CrossAxisAlignment.STRETCH,
-            controls=columns,
+            for cell in days
         ),
-    )
+    ]
 
+    columns: list[ui.Control] = [
+        _week_column(
+            cell,
+            column=column,
+            is_today=cell.day == today,
+            is_last=index == len(days) - 1,
+            row_height=row_height,
+            on_open_day=actions.open_day,
+            on_open=actions.open_schedule,
+        )
+        for index, (cell, column) in enumerate(zip(days, day_columns, strict=True))
+    ]
+
+    return ui.Column(
+        expand=True,
+        spacing=0,
+        controls=[
+            ui.Row(
+                spacing=0,
+                vertical_alignment=ui.CrossAxisAlignment.CENTER,
+                controls=headers,
+            ),
+            ui.Container(
+                expand=True,
+                on_size_change=handle_size,
+                content=ui.Column(
+                    expand=True,
+                    scroll=ui.ScrollMode.AUTO,
+                    spacing=0,
+                    horizontal_alignment=ui.CrossAxisAlignment.STRETCH,
+                    controls=[
+                        ui.Row(
+                            spacing=0,
+                            vertical_alignment=ui.CrossAxisAlignment.START,
+                            controls=[
+                                _week_gutter(row_height=row_height),
+                                *columns,
+                            ],
+                        )
+                    ],
+                ),
+            ),
+        ],
+    )
 
 # --------------------------------------------------------------------------- 年视图
 #: 年视图每行几个月：内容区宽度减去侧栏与内边距后，四列能让每格接近正方形；

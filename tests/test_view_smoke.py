@@ -388,6 +388,136 @@ def test_schedule_sidebar_renders_for_every_section(container) -> None:
         assert rendered is not None
 
 
+def _collect_texts(control: object) -> list[str]:
+    """按控件树顺序收集 Text / TextSpan 的文字，供结构断言使用。"""
+    texts: list[str] = []
+
+    def visit(node: object) -> None:
+        if node is None or isinstance(node, (str, int, float, bool)):
+            return
+        for attr in ("value", "text"):
+            value = getattr(node, attr, None)
+            if isinstance(value, str) and value:
+                texts.append(value)
+        for attr in ("controls", "spans"):
+            children = getattr(node, attr, None)
+            if isinstance(children, (list, tuple)):
+                for child in children:
+                    visit(child)
+        content = getattr(node, "content", None)
+        if content is not None:
+            visit(content)
+
+    visit(control)
+    return texts
+
+
+def test_schedule_week_timeline_renders_as_full_day_axis(container) -> None:
+    """周视图时间轴：19 段刻度 + 七列同步时段格，同格多条收进「+N」。"""
+    from datetime import date, time
+
+    import flet as ft
+
+    from cstos.models.schedule.enums import CalendarMode, Section
+    from cstos.models.schedule.state import ScheduleDraft
+    from cstos.view.schedule.app import App as ScheduleApp
+    from cstos.view.schedule.calendar import (
+        WEEK_GUTTER_WIDTH,
+        CalendarActions,
+        WeekBoard,
+        week_row_height,
+    )
+
+    # 行高：空间足够时恰好铺满（19 × 行高 + 1px 底线 == 可用高度），矮窗口保底
+    assert week_row_height(0) == 28.0
+    exact = week_row_height(476.0)  # 19 × 25 + 1px 底线
+    assert exact == 25.0
+    assert abs(exact * 19 + 1 - 476.0) < 1e-9
+    assert week_row_height(120.0) == 24.0
+
+    vm = container.build_schedule_view_model()
+    today = date.today()
+    for title, moment in (
+        ("凌晨整理", time(3, 0)),
+        ("九点评审", time(9, 0)),
+        ("九点半沟通", time(9, 30)),
+    ):
+        vm.open_add()
+        vm.save_form(ScheduleDraft(title=title, due_date=today, due_time=moment))
+    vm.select_section(Section.CALENDAR)
+    vm.set_calendar_mode(CalendarMode.WEEK)
+
+    def noop(*_args: object, **_kwargs: object) -> None:
+        return None
+
+    actions = CalendarActions(
+        shift=noop,
+        set_mode=noop,
+        go_today=noop,
+        open_day=noop,
+        close_day=noop,
+        focus_month=noop,
+        open_schedule=noop,
+        close_detail=noop,
+        edit=noop,
+        toggle=noop,
+    )
+    board = render(container, WeekBoard, calendar=vm.view.calendar, actions=actions)
+    assert isinstance(board, ft.Column)
+
+    header_row, body = board.controls[0], board.controls[1]
+    assert isinstance(header_row, ft.Row) and len(header_row.controls) == 8
+    timeline_row = body.content.controls[0]
+    assert isinstance(timeline_row, ft.Row) and len(timeline_row.controls) == 8
+
+    gutter = timeline_row.controls[0]
+    assert gutter.width == WEEK_GUTTER_WIDTH
+    gutter_controls = gutter.content.controls
+    assert len(gutter_controls) == 20  # 19 段刻度 + 1px 底部封口线
+    assert _collect_texts(gutter) == [
+        "00–06",
+        *[f"{hour:02d}:00" for hour in range(6, 24)],
+    ]
+
+    # 七列与刻度列一一对应：同样 19 个时段格 + 一条底线，未测量时用默认行高
+    for column in timeline_row.controls[1:]:
+        slot_controls = column.content.controls
+        assert len(slot_controls) == 20
+        assert slot_controls[0].height == 28.0
+
+    texts = _collect_texts(board)
+    assert "+1" in texts
+    assert "九点半沟通" not in texts
+
+    # 时段格里的日程块是独立组件：单独执行组件函数体确认标题与归属时段
+    from cstos.models.schedule.agenda import timeline_grid
+    from cstos.view.schedule.calendar import _timeline_chip
+
+    grid = timeline_grid(vm.view.calendar.week_days)
+    today_index = next(
+        index
+        for index, cell in enumerate(vm.view.calendar.week_days)
+        if cell.day == today
+    )
+    night_entry = grid[0][today_index][0]
+    assert night_entry.schedule.title == "凌晨整理"
+    morning = grid[4][today_index]
+    assert [entry.schedule.title for entry in morning] == ["九点评审", "九点半沟通"]
+    chip = render(
+        container, _timeline_chip, morning[0], height=20.0, on_open=noop
+    )
+    assert isinstance(chip, ft.Container)
+    assert "九点评审" in _collect_texts(chip)
+    night_chip = render(
+        container, _timeline_chip, night_entry, height=20.0, on_open=noop
+    )
+    assert "凌晨整理" in _collect_texts(night_chip)
+
+    # 整页装配：切到日历 › 周后，日程管理根组件照常渲染
+    rendered = render(container, ScheduleApp, vm=vm)
+    assert rendered is not None
+
+
 def test_project_management_app_renders_in_host(container) -> None:
     """项目管理根组件在宿主渲染上下文中可完整执行。"""
     from cstos.view.project_management.app import App as ProjectApp
