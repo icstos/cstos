@@ -5,7 +5,7 @@
 * ``/login``、``/register`` —— 独立全屏页（无外壳）；
 * 其余路由挂在外壳下：``/`` 重定向、``/settings`` 设置页、
   ``chat`` / ``contacts`` / ``email`` 三个工作区，``/project-management``
-  与 ``/todo``（两个子程序根组件直接渲染），以及 ``/tools``（工具模块：
+  与 ``/schedule``（两个子程序根组件直接渲染），以及 ``/tools``（工具模块：
   子功能栏 + 工具一览 / ``/tools/<tool_id>``）；
 * 未匹配路由回落到根重定向。
 
@@ -24,9 +24,9 @@ from cstos.view.detail_chat import ChatDetail
 from cstos.view.detail_generic import GenericDetail
 from cstos.view.hooks import use_navigate, use_palette, use_view_model
 from cstos.view.project_management import ProjectManagementView
+from cstos.view.schedule import ScheduleView
 from cstos.view.settings import SettingsView
 from cstos.view.shell import ShellLayout
-from cstos.view.todo import TodoView
 from cstos.view.tools import ToolPageView, ToolsOverviewView, ToolsView
 from cstos.view.window import window_resize_edges
 from cstos.view.workspace import WorkspaceLayout
@@ -71,7 +71,7 @@ def App() -> ui.Control:
                     ui.Route(
                         path="project-management", component=ProjectManagementView
                     ),
-                    ui.Route(path="todo", component=TodoView),
+                    ui.Route(path="schedule", component=ScheduleView),
                     ui.Route(
                         path="tools",
                         component=ToolsView,

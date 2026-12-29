@@ -21,7 +21,7 @@ class ModuleId(StrEnum):
     CONTACTS = "contacts"
     EMAIL = "email"
     PROJECT_MANAGEMENT = "project-management"
-    TODO = "todo"
+    SCHEDULE = "schedule"
     TOOLS = "tools"
 
 

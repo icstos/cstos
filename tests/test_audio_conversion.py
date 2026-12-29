@@ -1095,9 +1095,9 @@ class TestToolCatalog:
 
 
 class TestToolsModule:
-    def test_fresh_seed_places_tools_after_todo(self, container) -> None:
+    def test_fresh_seed_places_tools_after_schedule(self, container) -> None:
         modules = container.workspace_service.list_modules()
-        assert [module.id for module in modules][-2:] == [ModuleId.TODO, ModuleId.TOOLS]
+        assert [module.id for module in modules][-2:] == [ModuleId.SCHEDULE, ModuleId.TOOLS]
         tools = modules[-1]
         assert tools.label == "工具"
         assert tools.sort_order == 5

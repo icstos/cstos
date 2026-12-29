@@ -52,34 +52,79 @@ def test_legacy_database_gains_project_module(tmp_path) -> None:
     assert ids.count(ModuleId.PROJECT_MANAGEMENT) == 1
 
 
-def test_legacy_database_renames_todo_module(tmp_path) -> None:
-    """既有库里的旧名"待办事项"迁移为"任务管理"，且重复执行幂等。"""
+def test_legacy_database_renames_schedule_module(tmp_path) -> None:
+    """既有库里的旧 ID 与旧名（待办事项 / 任务管理）迁移为「日程管理」，且幂等。"""
     database = SqliteDatabase(f"sqlite:///{tmp_path / 'rename.db'}")
     SQLModel.metadata.create_all(database.engine)
     with database.session() as session:
         seed_catalog(session)
-        legacy = session.get(Module, ModuleId.TODO)
+        legacy = session.get(Module, ModuleId.SCHEDULE)
         assert legacy is not None
-        legacy.label = "待办事项"
+        # 模拟上一版落库的模块行：ID 为 todo、名称仍是「任务管理」、图标是旧勾选圆
+        legacy.id = "todo"
+        legacy.label = "任务管理"
+        legacy.icon = "CHECK_CIRCLE_OUTLINE"
+        legacy.icon_filled = "CHECK_CIRCLE"
         session.commit()
 
     ensure_modules(database)
     ensure_modules(database)
 
     with database.session() as session:
-        renamed = session.get(Module, ModuleId.TODO)
-        assert renamed is not None
-        assert renamed.label == "任务管理"
-        assert renamed.sort_order == 4
+        migrated = session.get(Module, ModuleId.SCHEDULE)
+        assert migrated is not None
+        assert migrated.label == "日程管理"
+        assert migrated.icon == "EDIT_CALENDAR_OUTLINED"
+        assert migrated.icon_filled == "EDIT_CALENDAR"
+        assert migrated.sort_order == 4
+        assert session.get(Module, "todo") is None
+
+
+def test_legacy_module_items_follow_id_migration(tmp_path) -> None:
+    """旧 ID 下若挂有条目，迁移后条目改挂新 ID 且不丢失。"""
+    database = SqliteDatabase(f"sqlite:///{tmp_path / 'item.db'}")
+    SQLModel.metadata.create_all(database.engine)
+    with database.session() as session:
+        seed_catalog(session)
+        legacy = session.get(Module, ModuleId.SCHEDULE)
+        assert legacy is not None
+        legacy.id = "todo"
+        session.add(Item(id="legacy-note", module_id="todo", name="旧条目"))
+        session.commit()
+
+    ensure_modules(database)
+
+    with database.session() as session:
+        item = session.get(Item, "legacy-note")
+        assert item is not None
+        assert item.module_id == ModuleId.SCHEDULE
+        assert session.get(Module, "todo") is None
 
 
 def test_custom_module_label_is_preserved(tmp_path) -> None:
     """用户自定义过名称时不覆盖，迁移只认精确的历史旧名。"""
     from cstos.infra.seed import rename_label
 
-    assert rename_label(ModuleId.TODO, "待办事项", "任务管理") == "任务管理"
-    assert rename_label(ModuleId.TODO, "我的清单", "任务管理") == "我的清单"
-    assert rename_label(ModuleId.CHAT, "待办事项", "聊天") == "待办事项"
+    assert rename_label(ModuleId.SCHEDULE, "待办事项", "日程管理") == "日程管理"
+    assert rename_label(ModuleId.SCHEDULE, "任务管理", "日程管理") == "日程管理"
+    assert rename_label(ModuleId.SCHEDULE, "我的清单", "日程管理") == "我的清单"
+    assert rename_label(ModuleId.CHAT, "任务管理", "聊天") == "任务管理"
+
+    database = SqliteDatabase(f"sqlite:///{tmp_path / 'custom.db'}")
+    SQLModel.metadata.create_all(database.engine)
+    with database.session() as session:
+        seed_catalog(session)
+        custom = session.get(Module, ModuleId.SCHEDULE)
+        assert custom is not None
+        custom.label = "我的清单"
+        session.commit()
+
+    ensure_modules(database)
+
+    with database.session() as session:
+        kept = session.get(Module, ModuleId.SCHEDULE)
+        assert kept is not None
+        assert kept.label == "我的清单"
 
 
 # ── 未读计数 ────────────────────────────────────────────────

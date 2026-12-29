@@ -135,7 +135,7 @@ def render(container, fn, *args: Any, **kwargs: Any) -> object:
 def test_container_assembly(container) -> None:
     """容器装配后核心依赖齐备。"""
     assert container.theme.colors.accent
-    # 聊天 / 通讯录 / 邮箱 / 项目管理 / 任务管理 / 工具
+    # 聊天 / 通讯录 / 邮箱 / 项目管理 / 日程管理 / 工具
     assert len(container.workspace_service.list_modules()) == 6
 
 
@@ -150,11 +150,11 @@ def test_all_components_render(container) -> None:
     from cstos.view.list_panel import ListPanel
     from cstos.view.nav_rail import NavRail
     from cstos.view.project_management import ProjectManagementView
+    from cstos.view.schedule import ScheduleView
     from cstos.view.search_overlay import SearchOverlay
     from cstos.view.settings import SettingsView
     from cstos.view.shell import ShellLayout
     from cstos.view.title_bar import TitleBar
-    from cstos.view.todo import TodoView
     from cstos.view.tools import (
         PlannedToolView,
         ToolPageView,
@@ -181,7 +181,7 @@ def test_all_components_render(container) -> None:
         ("TitleBar", TitleBar, (), {}),
         ("NavRail", NavRail, (), {}),
         ("ProjectManagementView", ProjectManagementView, (), {}),
-        ("TodoView", TodoView, (), {}),
+        ("ScheduleView", ScheduleView, (), {}),
         ("ToolsView", ToolsView, (), {}),
         ("ToolsOverviewView", ToolsOverviewView, (), {}),
         ("ToolPageView", ToolPageView, (), {}),
@@ -365,18 +365,18 @@ def test_window_resize_edges_cover_eight_directions(container) -> None:
     )
 
 
-def test_todo_guest_app_renders_in_host(container) -> None:
-    """任务管理根组件在宿主渲染上下文中可完整执行。"""
-    from cstos.view.todo.app import App as TodoApp
+def test_schedule_guest_app_renders_in_host(container) -> None:
+    """日程管理根组件在宿主渲染上下文中可完整执行。"""
+    from cstos.view.schedule.app import App as ScheduleApp
 
-    rendered = render(container, TodoApp, vm=container.build_todo_view_model())
+    rendered = render(container, ScheduleApp, vm=container.build_schedule_view_model())
     assert rendered is not None
 
 
-def test_todo_sidebar_renders_for_every_section(container) -> None:
-    """任务管理侧栏的每个分区都能在宿主渲染上下文中执行（使用 todo 内置令牌）。"""
-    from cstos.models.todo.enums import Section
-    from cstos.view.todo.sidebar import Sidebar
+def test_schedule_sidebar_renders_for_every_section(container) -> None:
+    """日程管理侧栏的每个分区都能在宿主渲染上下文中执行（使用 schedule 内置令牌）。"""
+    from cstos.models.schedule.enums import Section
+    from cstos.view.schedule.sidebar import Sidebar
 
     for section in Section:
         rendered = render(

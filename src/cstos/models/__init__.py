@@ -19,7 +19,7 @@ from cstos.models.constants import (
     REGISTER_ROUTE,
     ROOT_ROUTE,
     SETTINGS_ROUTE,
-    TODO_ROUTE,
+    SCHEDULE_ROUTE,
     TOOLS_ROUTE,
 )
 from cstos.models.entities import (
@@ -60,8 +60,8 @@ from cstos.models.settings import (
     LayoutSettings,
     WindowSettings,
 )
-from cstos.models.todo import background as todo_background  # noqa: F401
-from cstos.models.todo import task as todo_task  # noqa: F401
+from cstos.models.schedule import background as schedule_background  # noqa: F401
+from cstos.models.schedule import schedule as schedule_entity  # noqa: F401
 from cstos.models.tools import (
     AUDIO_FORMAT_KEY,
     AUDIO_RENAME_KEY,
@@ -98,7 +98,7 @@ __all__ = [
     "REGISTER_ROUTE",
     "ROOT_ROUTE",
     "SETTINGS_ROUTE",
-    "TODO_ROUTE",
+    "SCHEDULE_ROUTE",
     "TOOLS_OVERVIEW_KEY",
     "TOOLS_ROUTE",
     "TOOL_CATEGORIES",

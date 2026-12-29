@@ -38,6 +38,40 @@ _BACKFILL_UNREAD_COUNT = """
     WHERE is_unread = 1 AND COALESCE(unread_count, 0) = 0
 """
 
+#: 历史表名 → 现行表名：改名不丢数据，在建表前把旧表原样改名（幂等）。
+_LEGACY_TABLES: tuple[tuple[str, str], ...] = (("tasks", "schedules"),)
+
+
+def rename_legacy_tables(engine: Engine) -> tuple[tuple[str, str], ...]:
+    """把历史表名原样改名为现行表名（幂等），返回实际发生的改名。
+
+    只在「旧表存在、新表不存在」时执行 ``ALTER TABLE ... RENAME TO``：
+    数据、列与索引整体保留，随后 ``create_all`` 看到新表已存在便跳过，
+    不会建出一张空表把旧数据晾在一边。独立装配仓储（不经过宿主初始化）
+    时也调用它，两条路径都能把既有数据带过来。
+
+    Args:
+        engine: 已配置的 SQLAlchemy 引擎。
+
+    Returns:
+        实际发生的 ``(旧表名, 新表名)`` 元组；没有可迁移的表时为空。
+    """
+    renamed: list[tuple[str, str]] = []
+    with engine.begin() as connection:
+        existing = {
+            row[0]
+            for row in connection.execute(
+                text("SELECT name FROM sqlite_master WHERE type = 'table'")
+            )
+        }
+        for old, new in _LEGACY_TABLES:
+            if old in existing and new not in existing:
+                connection.execute(text(f'ALTER TABLE "{old}" RENAME TO "{new}"'))
+                renamed.append((old, new))
+    for old, new in renamed:
+        logger.info("数据表已迁移: %s → %s", old, new)
+    return tuple(renamed)
+
 
 class SqliteDatabase:
     """数据库门面：持有引擎单例并提供会话。
@@ -97,6 +131,7 @@ class SqliteDatabase:
         Args:
             seeder: 数据库为空时调用的种子填充回调。
         """
+        rename_legacy_tables(self.engine)
         SQLModel.metadata.create_all(self.engine)
         self._migrate_item_columns()
         with self.session() as session:

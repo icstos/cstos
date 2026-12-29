@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from sqlalchemy import update
 from sqlmodel import Session, select
 
 from cstos.infra.database import SqliteDatabase
@@ -21,13 +22,22 @@ DEFAULT_PASSWORD = "123456"
 """默认账号密码。"""
 
 
-LEGACY_LABELS: dict[str, str] = {
-    ModuleId.TODO: "待办事项",
+LEGACY_MODULE_IDS: dict[str, str] = {
+    "todo": ModuleId.SCHEDULE,
+}
+"""内置模块的历史 ID → 当前 ID，用于既有库改名迁移。
+
+键是**旧的**模块 ID，值是现行的 :class:`ModuleId`。迁移只改 ID 本身，
+名称、图标与排序原样沿用，随后由 :func:`ensure_modules` 统一校正。
+"""
+
+LEGACY_LABELS: dict[str, frozenset[str]] = {
+    ModuleId.SCHEDULE: frozenset({"待办事项", "任务管理"}),
 }
 """内置模块的历史显示名 → 当前显示名的来源，用于既有库改名迁移。
 
-只包含确实改过名的模块；键是模块 ID，值是**旧的** label。
-用户若自定义过名称（不匹配旧值），迁移不会覆盖。
+键是模块 ID，值是**旧的** label 集合（从早到晚）。用户若自定义过名称
+（不命中历史旧名），迁移不会覆盖。
 """
 
 
@@ -35,14 +45,44 @@ def rename_label(module_id: str, current: str, canonical: str) -> str:
     """返回模块应显示的 label：旧名迁移到新名，其余原样保留。
 
     Args:
-        module_id: 模块 ID（如 :attr:`ModuleId.TODO`）。
+        module_id: 模块 ID（如 :attr:`ModuleId.SCHEDULE`）。
         current: 数据库中当前的 label。
         canonical: 种子里定义的标准 label。
 
     Returns:
-        需要显示的名称。仅当 ``current`` 恰好等于历史旧名时才迁移。
+        需要显示的名称。仅当 ``current`` 命中该模块的历史旧名时才迁移。
     """
-    return canonical if LEGACY_LABELS.get(module_id) == current else current
+    return canonical if current in LEGACY_LABELS.get(module_id, frozenset()) else current
+
+
+def _migrate_legacy_module(session: Session, legacy_id: str, module_id: str) -> bool:
+    """把旧 ID 的内置模块行迁到新 ID（保留名称、图标与排序）。
+
+    先插入新 ID 行、再把引用旧 ID 的条目改挂过去，最后删除旧行 ——
+    整个顺序满足 ``item.module_id`` 的外键约束，换 ID 不会丢条目。
+
+    Returns:
+        确实发生了迁移返回 ``True``；旧行不存在或新行已存在返回 ``False``。
+    """
+    legacy = session.get(Module, legacy_id)
+    if legacy is None or session.get(Module, module_id) is not None:
+        return False
+    session.add(
+        Module(
+            id=module_id,
+            label=legacy.label,
+            icon=legacy.icon,
+            icon_filled=legacy.icon_filled,
+            sort_order=legacy.sort_order,
+        )
+    )
+    session.flush()
+    session.exec(
+        update(Item).where(Item.module_id == legacy_id).values(module_id=module_id)
+    )
+    session.delete(legacy)
+    session.flush()
+    return True
 
 
 def _modules() -> list[Module]:
@@ -77,10 +117,10 @@ def _modules() -> list[Module]:
             sort_order=3,
         ),
         Module(
-            id=ModuleId.TODO,
-            label="任务管理",
-            icon="CHECK_CIRCLE_OUTLINE",
-            icon_filled="CHECK_CIRCLE",
+            id=ModuleId.SCHEDULE,
+            label="日程管理",
+            icon="EDIT_CALENDAR_OUTLINED",
+            icon_filled="EDIT_CALENDAR",
             sort_order=4,
         ),
         Module(
@@ -249,14 +289,17 @@ def seed_catalog(session: Session) -> None:
 
 
 def ensure_modules(database: SqliteDatabase) -> None:
-    """补齐缺失的内置模块，并迁移改过名的显示名（幂等）。
+    """补齐缺失的内置模块，并迁移改过 ID / 名称的内置模块（幂等）。
 
     种子数据只在空库执行；新增模块时既有数据库不会自动出现图标。
-    这里按 ID 补齐**只插入缺失项**，不覆盖用户已有的排序；名称仅在
-    命中 :data:`LEGACY_LABELS` 的历史旧名时迁移到种子新名，用户自定义
-    的名称原样保留。
+    这里按 ID 补齐**只插入缺失项**，不覆盖用户已有的排序；历史 ID
+    （见 :data:`LEGACY_MODULE_IDS`）就地迁移到现行 ID；名称与图标仅在
+    命中 :data:`LEGACY_LABELS` 的历史旧名、或仍是标准名时同步为最新值，
+    用户自定义的名称原样保留。
     """
     with database.session() as session:
+        for legacy_id, module_id in LEGACY_MODULE_IDS.items():
+            _migrate_legacy_module(session, legacy_id, module_id)
         for module in _modules():
             existing = session.exec(
                 select(Module).where(Module.id == module.id)
@@ -264,9 +307,11 @@ def ensure_modules(database: SqliteDatabase) -> None:
             if existing is None:
                 session.add(module)
                 continue
-            updated = rename_label(module.id, existing.label, module.label)
-            if updated != existing.label:
-                existing.label = updated
+            historical = existing.label in LEGACY_LABELS.get(module.id, frozenset())
+            if historical or existing.label == module.label:
+                existing.label = module.label
+                existing.icon = module.icon
+                existing.icon_filled = module.icon_filled
         session.commit()
 
 
