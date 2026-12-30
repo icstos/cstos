@@ -22,7 +22,7 @@ from cstos.view.auth import LoginView, RegisterView
 from cstos.view.contexts import provide_container, use_container
 from cstos.view.detail_chat import ChatDetail
 from cstos.view.detail_generic import GenericDetail
-from cstos.view.hooks import use_navigate, use_palette, use_view_model
+from cstos.view.hooks import use_navigate, use_palette, use_theme, use_view_model
 from cstos.view.project_management import ProjectManagementView
 from cstos.view.schedule import ScheduleView
 from cstos.view.settings import SettingsView
@@ -105,19 +105,25 @@ def App() -> ui.Control:
 
 @ui.component
 def RootView() -> ui.Control:
-    """应用根视图。
+    """应用根视图：内容铺满客户区，上面叠一层避让窗口按钮的缩放手柄。
 
-    Flet 1.x 中 ``page.bgcolor`` 不属于 ``Page``，页面级背景由底层容器承载；
-    上层叠加透明边缘手柄，让无边框窗口仍能八向拖拽缩放。
+    根视图的内边距已由 :func:`~cstos.view.window.apply_window_settings` 清零，
+    页面背景由底层容器承载（Flet 1.x 中 ``page.bgcolor`` 不属于 ``Page``）；
+    缩放手柄的几何取主题里的真实布局尺寸（标题栏高度、导航栏宽度），
+    标题栏的 LOGO 列与窗口按钮因此不会被透明手柄遮挡。
 
     Returns:
         根容器。
     """
     palette = use_palette()
+    layout = use_theme().layout
     return ui.Stack(
         controls=[
             ui.Container(expand=True, bgcolor=palette.canvas, content=App()),
-            window_resize_edges(),
+            window_resize_edges(
+                title_bar_height=layout.title_bar_h,
+                nav_width=layout.nav_width,
+            ),
         ],
         expand=True,
         fit=ui.StackFit.EXPAND,

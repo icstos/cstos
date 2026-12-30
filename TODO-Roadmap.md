@@ -85,8 +85,11 @@ ruff check .
 
 ## 真机点击坐标（tests/manual/）
 
-- `probe_support.ROOT_PADDING ≈ 10.3`：Flet 内容相对客户区左上角的内边距。
-  按布局公式算坐标要**加上**它，从截图上量坐标要**减去**它，否则稳定偏 10px。
+- `probe_support.ROOT_PADDING = 0.0`：根视图内边距已在 `apply_window_settings` 清零
+  （Flet `View` 默认 `Padding.all(10)`），内容贴合客户区四边，截图像素 / DPI 即逻辑坐标。
+- 缩放手柄（`view/window.py::resize_handle_specs`）按外壳骨架避让窗口按钮：
+  顶边只压标题栏拖动区，左右边从标题栏下方开始，顶右角不设手柄。改标题栏 /
+  按钮尺寸时需同步检查 `tests/test_window_chrome.py`。
 - `probe_support.client_logical_size()` 取客户区尺寸；窗口矩形尺寸已删除勿再用。
 - 验证截图用**程序化判据**（数特定颜色像素），不要靠 Read 工具看图——
   它会按内容去重，文件变了也可能显示旧图。

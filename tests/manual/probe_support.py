@@ -46,15 +46,13 @@ _PS_CLEANUP = (
     "-ErrorAction SilentlyContinue }"
 )
 
-ROOT_PADDING = 10.3
-"""根视图（``page.views[0]``）的内边距，单位逻辑像素。
+ROOT_PADDING = 0.0
+"""根视图（``page.views[0]``）相对客户区左上角的内边距，单位逻辑像素。
 
-Flet 渲染出的内容整体相对客户区左上角偏移约 10.3px（DPI 1.75 实测 10.29）。
-``print_window`` 得到的是窗口矩形坐标，而 :func:`drv.click_at` 使用的客户区
-坐标与之相同，因此**截图量到的坐标需先减去本偏移**才是可点击坐标；
-反之，按布局公式算出的坐标需**加上**本偏移。
-
-曾因漏掉这一项，导致点击稳定偏出约 10px 而全部失效。
+Flet ``View`` 默认 ``Padding.all(10)`` 会在整窗四周留一圈 10px 空白；应用在
+``apply_window_settings`` 里把它清零（见 ``view/design.py::ROOT_VIEW_PADDING``），
+内容现在贴合客户区四边，因此按布局公式推算坐标时不再需要加偏移。
+从截图上量到的坐标即客户区逻辑坐标（物理像素 / DPI），无需再减偏移。
 """
 
 

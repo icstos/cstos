@@ -352,17 +352,34 @@ def test_title_bar_drag_regions_are_maximizable(container) -> None:
     )
 
 
-def test_window_resize_edges_cover_eight_directions(container) -> None:
-    """八向缩放手柄齐全，且都绑定了拖动事件。"""
-    from cstos.view.window import window_resize_edges
+def test_window_resize_edges_render_one_handle_per_direction(container) -> None:
+    """缩放手柄齐全、都绑定了拖动事件（几何避让窗口按钮见 test_window_chrome）。"""
+    from cstos.view.window import resize_handle_specs, window_resize_edges
 
     stack = render(container, window_resize_edges)
     assert isinstance(stack, ft.Stack)
-    assert len(stack.controls) == 8
+    assert len(stack.controls) == len(resize_handle_specs())
     assert all(
         callable(handle.on_pan_start) and handle.mouse_cursor is not None
         for handle in stack.controls
     )
+
+
+def test_root_view_threads_theme_layout_into_resize_edges(container) -> None:
+    """根视图把主题里的标题栏高度与导航栏宽度传给缩放手柄层。"""
+    from cstos.view.app import RootView
+
+    layout = container.theme.layout
+    root = render(container, RootView)
+    assert isinstance(root, ft.Stack)
+    content, edges = root.controls
+    assert isinstance(content, ft.Container)
+    # 嵌套的 @ui.component 在渲染期是尚未展开的 Component 节点，参数原样保留
+    assert getattr(edges.fn, "__name__", "") == "window_resize_edges"
+    assert edges.kwargs == {
+        "title_bar_height": layout.title_bar_h,
+        "nav_width": layout.nav_width,
+    }
 
 
 def test_schedule_guest_app_renders_in_host(container) -> None:

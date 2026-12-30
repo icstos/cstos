@@ -44,15 +44,24 @@ FONT_HEADLINE = ui.FONT_SIZE["headline"]  # 20
 
 # ── 窗口骨架 ───────────────────────────────────────────────────
 TITLE_BAR_HEIGHT = 40
+NAV_WIDTH = 48
+"""默认导航栏 / 标题栏 LOGO 列宽；运行值以主题的 ``layout.nav_width`` 为准，
+此常量仅作缩放手柄等默认参数的兜底。"""
 LOGO_SIZE = 22
 """标题栏 LOGO 尺寸：与侧栏图标列同宽，缩小时红蓝双色仍可辨认。"""
 WINDOW_BUTTON_WIDTH = 46
+WINDOW_CONTROLS_WIDTH = WINDOW_BUTTON_WIDTH * 3
+"""标题栏右侧窗口按钮组的总宽（最小化 / 最大化 / 关闭）；顶部缩放手柄止步于此。"""
 WINDOW_ICON_SIZE = 14
 WINDOW_CLOSE_ICON_SIZE = 16
 WINDOW_RESIZE_EDGE = 6
 """无边框窗口边缘可拖拽缩放的命中厚度（px）。"""
 WINDOW_RESIZE_CORNER = 14
 """四角缩放手柄的命中边长（px），略大于边缘以免接缝处失灵。"""
+ROOT_VIEW_PADDING = 0
+"""根视图四周内边距（px）。Flet 的 ``View`` 默认 ``Padding.all(10)``，会在整窗
+四周留一圈空白（窗口按钮与顶边之间也会露出一条）；无边框自绘外壳要求内容
+贴合客户区四边，见 :func:`cstos.view.window.apply_window_settings`。"""
 
 # ── 侧边导航 ───────────────────────────────────────────────────
 RAIL_BUTTON = 44
@@ -323,6 +332,7 @@ __all__ = [
     "LIST_HEADER_HEIGHT",
     "LOGO_SIZE",
     "MD",
+    "NAV_WIDTH",
     "PIN_ICON",
     "RADIUS_FULL",
     "RADIUS_LG",
@@ -337,6 +347,7 @@ __all__ = [
     "RAIL_BUTTON",
     "RAIL_BUTTON_RADIUS",
     "RAIL_ICON",
+    "ROOT_VIEW_PADDING",
     "SEARCH_DIALOG_HEIGHT",
     "SEARCH_DIALOG_WIDTH",
     "SEARCH_HEIGHT",
@@ -353,6 +364,7 @@ __all__ = [
     "UNREAD_BADGE_SIZE",
     "WINDOW_BUTTON_WIDTH",
     "WINDOW_CLOSE_ICON_SIZE",
+    "WINDOW_CONTROLS_WIDTH",
     "WINDOW_ICON_SIZE",
     "WINDOW_RESIZE_CORNER",
     "WINDOW_RESIZE_EDGE",
