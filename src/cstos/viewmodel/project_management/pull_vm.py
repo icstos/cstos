@@ -11,16 +11,19 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, replace
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field, replace
 
+from cstos.models.project_management.concurrency import gather_limited
 from cstos.models.project_management.dtos import (
     GitStatus,
     Project,
+    PullSnapshot,
     Remote,
     RemoteComparison,
 )
 from cstos.models.project_management.enums import Tone
+from cstos.models.project_management.settings import GitSettings
 from cstos.service.project_management.pull_service import (
     PullService,
     remote_name_issue,
@@ -30,10 +33,96 @@ from cstos.viewmodel.project_management.base import ViewModel
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["PullResult", "PullState", "PullViewModel", "RemoteDraft"]
+__all__ = [
+    "PullProbe",
+    "PullResult",
+    "PullState",
+    "PullViewModel",
+    "RemoteDraft",
+    "probe_summary",
+    "pull_probe_of",
+]
 
 #: 还没探测过的仓库状态。GitStatus 是冻结对象，可以安全共享一份空实例。
 _NO_STATUS = GitStatus()
+
+
+@dataclass(frozen=True, slots=True)
+class PullProbe:
+    """左栏某个项目的一键探测结论（由 :func:`pull_probe_of` 从快照折算）。
+
+    ``probing=True`` 表示仍在抓取中；``issue`` 非空表示探测 / 抓取失败，
+    原因可作悬停提示；``has_remote`` / ``remote_exists`` 区分"没配远程"与
+    "远程没有同名分支"这两种正常但无法对照的状态。
+    """
+
+    probing: bool = False
+    behind: int = 0
+    ahead: int = 0
+    has_remote: bool = True
+    remote_exists: bool = True
+    issue: str = ""
+
+    @property
+    def synced(self) -> bool:
+        """探测成功、有远程且两边完全一致——界面据此显示绿色的勾。"""
+        return (
+            not self.probing
+            and not self.issue
+            and self.has_remote
+            and self.remote_exists
+            and not self.behind
+            and not self.ahead
+        )
+
+
+def pull_probe_of(snapshot: PullSnapshot) -> PullProbe:
+    """把一次探测快照折算成左栏一行可显示的结论（纯函数，可脱离界面断言）。
+
+    本地状态读取失败、抓取失败（``warning`` 非空）与对照出错都不算"无差异"：
+    对照可能过期，宁可提示失败，也不能给出误导性的绿色勾。
+    """
+    if snapshot.status.error:
+        return PullProbe(issue=snapshot.status.error)
+    if snapshot.warning:
+        return PullProbe(issue=snapshot.warning)
+    if not snapshot.remotes:
+        return PullProbe(has_remote=False)
+    comparison = snapshot.comparison
+    if comparison is None:
+        return PullProbe(issue="没有可对照的远程分支")
+    if comparison.error:
+        return PullProbe(issue=comparison.error)
+    return PullProbe(
+        behind=comparison.behind,
+        ahead=comparison.ahead,
+        remote_exists=comparison.remote_exists,
+    )
+
+
+def probe_summary(probes: Mapping[int, PullProbe]) -> tuple[str, Tone]:
+    """把一批探测结论压成一句话与语气，供完成后的浮层提示（纯函数）。"""
+    done = [probe for probe in probes.values() if not probe.probing]
+    updates = sum(1 for probe in done if not probe.issue and probe.behind > 0)
+    synced = sum(1 for probe in done if probe.synced)
+    ahead_only = sum(
+        1 for probe in done if not probe.issue and probe.ahead > 0 and not probe.behind
+    )
+    skipped = sum(
+        1
+        for probe in done
+        if not probe.issue and (not probe.has_remote or not probe.remote_exists)
+    )
+    failed = sum(1 for probe in done if probe.issue)
+    parts = [f"{updates} 个有远程更新", f"{synced} 个无差异"]
+    if ahead_only:
+        parts.append(f"{ahead_only} 个本地领先")
+    if skipped:
+        parts.append(f"{skipped} 个无法对照")
+    if failed:
+        parts.append(f"{failed} 个失败")
+    tone = Tone.WARNING if failed else Tone.SUCCESS
+    return "探测完成：" + "，".join(parts), tone
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +183,8 @@ class PullState:
     result: PullResult | None = None
     draft: RemoteDraft | None = None
     pending_delete: Remote | None = None
+    #: 一键探测结果（project_id → 结论）；没探测过的项目不在表里
+    probes: dict[int, PullProbe] = field(default_factory=dict)
 
     # ------------------------------------------------------------------ 派生
     @property
@@ -135,7 +226,24 @@ class PullState:
 
     @property
     def busy(self) -> bool:
-        return self.loading or self.pulling
+        return self.loading or self.pulling or self.probing_all
+
+    @property
+    def probing_all(self) -> bool:
+        """是否有「一键探测」正在进行（仍有项目在抓取中）。"""
+        return any(probe.probing for probe in self.probes.values())
+
+    @property
+    def probe_progress(self) -> tuple[int, int]:
+        """(已完成, 总数)：只统计当前项目列表里的条目，供按钮显示「探测中 3/8」。"""
+        ids = {project.id for project in self.projects}
+        entries = [probe for pid, probe in self.probes.items() if pid in ids]
+        return sum(1 for probe in entries if not probe.probing), len(entries)
+
+    @property
+    def can_probe_all(self) -> bool:
+        """「一键探测」此刻是否可触发：有项目，且没有探测 / 拉取在跑。"""
+        return bool(self.projects) and not self.busy
 
     @property
     def can_pull(self) -> bool:
@@ -150,9 +258,12 @@ class PullState:
     def behind_of(self, project: Project) -> int:
         """左栏某个项目该显示的"远程领先"数。
 
-        选中项目用刚刚探测出的实时值，其余项目只能显示台账缓存值 ——
-        逐个项目都去抓一次远程在列表上是灾难，也违背"点哪个才探测哪个"。
+        优先级：一键探测 / 选中探测的实时结果 → 选中项目的对照 → 台账缓存值。
+        逐个项目都去抓一次远程在列表上是灾难，因此未探测的项目沿用缓存值。
         """
+        probe = self.probes.get(project.id)
+        if probe is not None and not probe.probing and not probe.issue:
+            return probe.behind
         if project.id == self.selected_id and self.comparison is not None:
             return self.comparison.behind
         return project.behind
@@ -166,21 +277,27 @@ class PullViewModel(ViewModel[PullState]):
         service: PullService,
         *,
         on_changed: Callable[[], Awaitable[None]] | None = None,
+        probe_concurrency: int | None = None,
     ) -> None:
         super().__init__(PullState())
         self._service = service
         # 拉取会改写仓库状态，台账里的分支/领先落后要重新读一遍
         self._on_changed = on_changed
+        # 一键探测的并发上限：默认复用仓库批量刷新的设置，不一次拉起几十个 git 子进程
+        self._probe_concurrency = max(1, probe_concurrency or GitSettings().concurrency)
 
     # ------------------------------------------------------------------ 同步
     def sync(self, *, projects: tuple[Project, ...]) -> None:
         """接收 App 下发的项目列表，并在必要时重新选中一个项目。
 
         优先落在"远程有更新"的项目上：打开拉取页的意图通常就是把它拉下来。
+        已移除项目的探测结论随之丢弃。
         """
         if self.state.projects == projects:
             return
-        self.update(projects=projects)
+        ids = {project.id for project in projects}
+        probes = {pid: probe for pid, probe in self.state.probes.items() if pid in ids}
+        self.update(projects=projects, probes=probes)
 
         if not projects:
             self.update(selected_id=None, remotes=(), comparison=None, status=GitStatus())
@@ -224,13 +341,24 @@ class PullViewModel(ViewModel[PullState]):
         if project is None:
             self.update(loading=False, remotes=(), comparison=None)
             return
+        pending = self.state.probes.get(project.id)
+        if pending is not None and pending.probing:
+            # 一键探测正在抓这个仓库：不重复发起同一次抓取；
+            # 它完成时会经 ``_record_probe`` 直接把结果写进右栏并收起 loading。
+            self.update(loading=True, error=None)
+            return
 
         self.update(loading=True, error=None)
         try:
             snapshot = await self._service.inspect(project.id, remote=self.state.selected_remote)
         except (ValueError, RuntimeError) as exc:
             logger.warning("探测远程失败（项目「%s」）：%s", project.name, exc)
-            self.update(loading=False, error=str(exc), comparison=None)
+            self.update(
+                loading=False,
+                error=str(exc),
+                comparison=None,
+                probes={**self.state.probes, project.id: PullProbe(issue=str(exc))},
+            )
             return
 
         self.update(
@@ -239,7 +367,67 @@ class PullViewModel(ViewModel[PullState]):
             status=snapshot.status,
             comparison=snapshot.comparison,
             warning=snapshot.warning,
+            probes={**self.state.probes, project.id: pull_probe_of(snapshot)},
         )
+
+    async def probe_all(self) -> None:
+        """一键探测：并发抓取并对照全部项目，每完成一个就更新左栏那一行。
+
+        单个项目失败只记在它自己那一行，不中断其余项目；并发上限与仓库
+        批量刷新一致，避免一次拉起几十个 git 子进程。探测期间
+        :attr:`PullState.can_probe_all` 为假 —— 按钮禁用、拉取与单项重新探测
+        暂停，同一个仓库不会被并发抓取。
+        """
+        if not self.state.can_probe_all:
+            return
+        projects = self.state.projects
+        self.update(probes={project.id: PullProbe(probing=True) for project in projects})
+
+        async def probe_one(project: Project) -> None:
+            remote = self.state.selected_remote if project.id == self.state.selected_id else ""
+            try:
+                snapshot = await self._service.inspect(project.id, remote=remote)
+            except Exception as exc:  # noqa: BLE001 - 单项失败只落在自己那一行，不能卡住整批
+                logger.warning("一键探测失败（项目「%s」）：%s", project.name, exc)
+                self._record_probe(project.id, PullProbe(issue=str(exc) or type(exc).__name__))
+                return
+            self._record_probe(project.id, pull_probe_of(snapshot), snapshot=snapshot)
+
+        await gather_limited(projects, probe_one, limit=self._probe_concurrency)
+        message, tone = probe_summary(self.state.probes)
+        self.announce(message, tone)
+        if self._on_changed is not None:
+            # 探测结果已落库：请外壳重读台账，项目一览与状态栏的读数同步刷新
+            await self._on_changed()
+
+    def _record_probe(
+        self,
+        project_id: int,
+        probe: PullProbe,
+        *,
+        snapshot: PullSnapshot | None = None,
+    ) -> None:
+        """写入一个项目的探测结论并通知界面（每完成一个就重绘一次左栏）。
+
+        若它正是当前选中的项目，右栏的对照 / 远程 / 摘要一并刷新 ——
+        左栏那一行与右栏详情永远来自同一次探测。项目已从台账移除时丢弃迟到结果。
+        """
+        if project_id not in {project.id for project in self.state.projects}:
+            return
+        changes: dict[str, object] = {"probes": {**self.state.probes, project_id: probe}}
+        if project_id == self.state.selected_id:
+            changes["loading"] = False
+            if snapshot is not None:
+                changes.update(
+                    remotes=snapshot.remotes,
+                    status=snapshot.status,
+                    comparison=snapshot.comparison,
+                    warning=snapshot.warning,
+                    error=None,
+                )
+            else:
+                changes.update(error=probe.issue, comparison=None)
+        self.update(**changes)
 
     # ------------------------------------------------------------------ 拉取
     async def pull(self) -> None:

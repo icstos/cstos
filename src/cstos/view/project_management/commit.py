@@ -1,8 +1,9 @@
 """提交页签：两栏工作台，左栏选项目，右栏依次是仓库状态、结果、待提交清单与提交区。
 
 没有任何页头 —— 标题、页签与「版本管理」这一层语境由 :mod:`cstos.view.project_management.version` 给出，
-这里只交界内内容，避免嵌套出两个标题。探测动作跟着仓库状态走（在右栏面板右上），
-因为它重新取定的就是那个仓库的工作区。
+这里只交界内内容，避免嵌套出两个标题。左栏顶部是「一键探测」—— 并发探测全部项目的
+工作区，每完成一个就更新那一行（有变更显示数量，干净时显示绿色的勾）；右栏面板右上
+的「重新探测」只服务于当前选中的仓库。
 
 切换项目会重新探测工作区，因此清单就是按下提交时真正会提交的内容。
 """
@@ -40,7 +41,11 @@ from cstos.view.project_management.view_platform import (
     use_notices,
     use_platform_requests,
 )
-from cstos.viewmodel.project_management.commit_vm import CommitState, CommitViewModel
+from cstos.viewmodel.project_management.commit_vm import (
+    CommitProbe,
+    CommitState,
+    CommitViewModel,
+)
 
 _PANE_WIDTH = 300
 _CHANGE_TONES: dict[ChangeKind, Tone] = {
@@ -78,36 +83,84 @@ def CommitView(*, vm: CommitViewModel, platform: FletPlatform) -> ui.Control:
         spacing=T.GRID_GUTTER,
         vertical_alignment=CrossAxisAlignment.STRETCH,
         controls=[
-            Container(width=_PANE_WIDTH, content=_project_pane(state, vm)),
+            Container(width=_PANE_WIDTH, content=_project_pane(state, vm, page)),
             Container(expand=True, content=_commit_pane(state, vm, page)),
         ],
     )
 
 
 # --------------------------------------------------------------------------- 左栏
-def _project_pane(state: CommitState, vm: CommitViewModel) -> ui.Control:
-    """左栏：选择项目。词条由共享构件画，两页（提交 / 拉取）形状一致。"""
+def _project_pane(state: CommitState, vm: CommitViewModel, page: ui.Page) -> ui.Control:
+    """左栏：选择项目，顶部一键探测，每行标出"有多少待提交文件"。
+
+    未探测过的项目沿用台账缓存值；一键探测 / 选中预览过的项目用实时结论：
+    有变更显示数量，工作区干净显示绿色的勾。
+    """
     rows: list[ui.Control] = []
     for project in state.projects:
-        # 选中项目取实时探测结果，其余只能用台账缓存值（见 changed_files_of）
-        changed = state.changed_files_of(project)
         rows.append(
             widgets.picker_row(
                 key=f"commit-project-{project.id}",
                 name=project.name,
                 meta=project.branch,
                 active=project.id == state.selected_id,
-                badges=(
-                    [widgets.pill(f"{changed}", tone=Tone.WARNING, dense=True)]
-                    if changed
-                    else []
-                ),
+                badges=_project_badges(project, state),
                 # ``choose`` 是同步的：只改选中项，探测由上面的加载 effect 接续，
                 # 一处入口只探测一次。
                 on_click=lambda _, target=project: vm.choose(target),
             )
         )
-    return widgets.picker_pane(title="选择项目", count=len(state.projects), rows=rows)
+    return widgets.picker_pane(
+        title="选择项目",
+        count=len(state.projects),
+        rows=rows,
+        action=_probe_button(state, vm, page),
+    )
+
+
+def _project_badges(project: Project, state: CommitState) -> list[ui.Control]:
+    """左栏一行的探测结果角标：探测中 → 加载环；完成后 → 变更数或绿色的勾。"""
+    probe = state.probes.get(project.id)
+    if probe is not None:
+        if probe.probing:
+            return [widgets.probe_spinner()]
+        return [_probe_badge(probe)]
+    # 尚未探测：沿用台账里的缓存值（与 selected 预览的实时读数）
+    changed = state.changed_files_of(project)
+    if changed:
+        return [widgets.pill(f"{changed}", tone=Tone.WARNING, dense=True)]
+    return []
+
+
+def _probe_badge(probe: CommitProbe) -> ui.Control:
+    """一个项目的探测结论 → 一枚角标（纯映射）。"""
+    if probe.issue:
+        return widgets.probe_failed(probe.issue)
+    if probe.changed:
+        return widgets.pill(
+            f"{probe.changed}",
+            tone=Tone.WARNING,
+            dense=True,
+            tooltip=f"{probe.changed} 个待提交文件",
+        )
+    return widgets.probe_ok("工作区干净，无差异")
+
+
+def _probe_button(state: CommitState, vm: CommitViewModel, page: ui.Page) -> ui.Control:
+    """左栏顶部的「一键探测」：探测中显示进度并禁用，结束后恢复可点。"""
+    done, total = state.probe_progress
+    return widgets.probe_all_button(
+        probing=state.probing_all,
+        done=done,
+        total=total,
+        enabled=state.can_probe_all,
+        tooltip=(
+            "正在逐个探测项目工作区，完成一个更新一行"
+            if state.probing_all
+            else "探测全部项目的工作区，逐项更新左侧结果"
+        ),
+        on_click=lambda _: page.run_task(vm.probe_all),
+    )
 
 
 # --------------------------------------------------------------------------- 右栏

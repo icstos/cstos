@@ -74,6 +74,10 @@ __all__ = [
     "picker_pane",
     "picker_row",
     "pill",
+    "probe_all_button",
+    "probe_failed",
+    "probe_ok",
+    "probe_spinner",
     "repo_summary",
     "skeleton_block",
     "skeleton_card",
@@ -374,9 +378,12 @@ def pill(
     tone: Tone = Tone.NEUTRAL,
     icon: str | None = None,
     dense: bool = False,
+    tooltip: str | None = None,
 ) -> Tag:
-    """语义状态标签（cs-ui 的 Tag）：淡底 + 同色描边 + 可选图标。"""
-    return Tag(label, role=T.role_of(tone), icon=icon, dense=dense)
+    """语义状态标签（cs-ui 的 Tag）：淡底 + 同色描边 + 可选图标 + 悬停提示。"""
+    return Tag(
+        label, role=T.role_of(tone), icon=icon, dense=dense, tooltip=tooltip
+    )
 
 
 def flag_pill(
@@ -410,11 +417,30 @@ def permission_pill(permission: Permission) -> Tag:
 
 
 # --------------------------------------------------------------------------- 左栏选择器
-def picker_pane(*, title: str, count: int, rows: list[ui.Control]) -> Container:
-    """左栏「选一个对象」：标题 + 计数 + 可滚动列表。
+def picker_pane(
+    *,
+    title: str,
+    count: int,
+    rows: list[ui.Control],
+    action: ui.Control | None = None,
+) -> Container:
+    """左栏「选一个对象」：标题 + 计数 + 可选批量动作 + 可滚动列表。
 
     提交与拉取两页选的是同一批项目，形状也必须一样 —— 换页签时左栏不该跳一下。
+    ``action`` 放在标题行最右（如「一键探测」），高度变化只影响这一行。
     """
+    header: list[ui.Control] = [
+        T.text(
+            title,
+            level=T.TextLevel.LABEL,
+            weight=FontWeight.W_600,
+            color=T.MUTED_TEXT,
+        ),
+        pill(str(count), dense=True),
+        Container(expand=True),
+    ]
+    if action is not None:
+        header.append(action)
     return surface(
         expand=True,
         padding=SPACE["3"],
@@ -425,20 +451,60 @@ def picker_pane(*, title: str, count: int, rows: list[ui.Control]) -> Container:
                 Row(
                     spacing=SPACE["2"],
                     vertical_alignment=CrossAxisAlignment.CENTER,
-                    controls=[
-                        T.text(
-                            title,
-                            level=T.TextLevel.LABEL,
-                            weight=FontWeight.W_600,
-                            color=T.MUTED_TEXT,
-                        ),
-                        Container(expand=True),
-                        pill(str(count), dense=True),
-                    ],
+                    controls=header,
                 ),
                 ListView(expand=True, spacing=SPACE["1"], controls=rows),
             ],
         ),
+    )
+
+
+def probe_all_button(
+    *,
+    probing: bool,
+    done: int,
+    total: int,
+    enabled: bool,
+    tooltip: str,
+    on_click: Callable[[Any], Any],
+) -> Button:
+    """左栏顶部的「一键探测」按钮：探测中显示进度并禁用，避免重复触发。
+
+    文案与禁用态完全由传入的读数决定（视图模型派生），这里不做业务判断。
+    """
+    label = f"探测中 {done}/{total}" if probing else "一键探测"
+    return outlined(
+        label,
+        icon=Icons.RADAR,
+        disabled=not enabled,
+        tooltip=tooltip,
+        on_click=on_click,
+    )
+
+
+def probe_spinner() -> ui.Control:
+    """探测中：行尾的小号加载环（与仓库摘要卡用同一档）。"""
+    return ui.Loading(size_name="small")
+
+
+def probe_ok(tooltip: str) -> ui.Control:
+    """探测完成且无差异：一枚绿色的勾，悬停说明结论。"""
+    return Icon(
+        Icons.CHECK_CIRCLE,
+        size=T.ICON_SM,
+        color=T.tone_style(Tone.SUCCESS).accent,
+        tooltip=tooltip,
+    )
+
+
+def probe_failed(reason: str) -> Tag:
+    """探测失败：警告标签，悬停看完整原因。"""
+    return pill(
+        "探测失败",
+        tone=Tone.WARNING,
+        icon=Icons.WARNING_AMBER_ROUNDED,
+        dense=True,
+        tooltip=reason or "探测失败",
     )
 
 

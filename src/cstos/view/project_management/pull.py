@@ -1,9 +1,9 @@
 """拉取页签：先看清远程有没有比本地更新的提交，再把选中的远程拉进本地分支。
 
-右栏自上而下四段，顺序就是操作的顺序：仓库摘要（探测入口）→ 远程清单（增删改）→
+右栏自上而下四段，顺序就是操作的顺序：仓库摘要（重新探测当前项目）→ 远程清单（增删改）→
 提交对照（本地 ⟷ 远程，逐行对齐）→ 拉取按钮。四段都用页面已有的构件拼，不新造
-视觉语言；每件事只有一条入口（探测只在摘要卡、拉取只在底部），不出现两个按钮管
-同一件事。
+视觉语言；左栏顶部是「一键探测」—— 对全部项目并发抓取对照，每完成一个就更新那一行
+（有更新显示「远程 +N」，无差异显示绿色的勾）；拉取只有底部一条入口。
 
 窗口矮的时候三张卡片放不下，所以只有下方那条拉取栏是钉住的，上面三段整体滚动 ——
 宁可让用户滚一下，也不把对照压成一条缝、更不让主操作滑出视野。
@@ -51,7 +51,11 @@ from cstos.view.project_management.ui_exports import (
 )
 from cstos.view.project_management.view_platform import use_notices
 from cstos.viewmodel.project_management.formatting import format_relative
-from cstos.viewmodel.project_management.pull_vm import PullState, PullViewModel
+from cstos.viewmodel.project_management.pull_vm import (
+    PullProbe,
+    PullState,
+    PullViewModel,
+)
 
 #: 与提交页左栏同宽：两栏页签来回切时左栏不该跳一下。
 _PANE_WIDTH = 300
@@ -119,46 +123,118 @@ def PullView(*, vm: PullViewModel, active: bool) -> ui.Control:
         spacing=T.GRID_GUTTER,
         vertical_alignment=CrossAxisAlignment.STRETCH,
         controls=[
-            Container(width=_PANE_WIDTH, content=_project_pane(state, vm)),
+            Container(width=_PANE_WIDTH, content=_project_pane(state, vm, page)),
             Container(expand=True, content=_pull_pane(state, vm, page)),
         ],
     )
 
 
 # --------------------------------------------------------------------------- 左栏
-def _project_pane(state: PullState, vm: PullViewModel) -> ui.Control:
-    """左栏：选择项目，并标出"远程是否有比本地更新的版本"。
+def _project_pane(state: PullState, vm: PullViewModel, page: ui.Page) -> ui.Control:
+    """左栏：选择项目，顶部一键探测，每行标出"远程有没有比本地更新"。
 
-    数字来自 :meth:`PullState.behind_of`：选中项是刚探测出的实时值，其余是台账缓存 ——
-    逐个项目都抓一次远程，等于点开列表就发十几次网络请求。
+    未探测过的项目沿用台账缓存值；一键探测 / 选中探测过的项目用实时结论：
+    有更新显示「远程 +N」，本地领先显示「本地 +N」，完全一致显示绿色的勾。
     """
     rows: list[ui.Control] = []
     for project in state.projects:
-        behind = state.behind_of(project)
         rows.append(
             widgets.picker_row(
                 key=f"pull-project-{project.id}",
                 name=project.name,
                 meta=project.branch,
                 active=project.id == state.selected_id,
-                badges=(
-                    [
-                        widgets.pill(
-                            f"远程 +{behind}",
-                            tone=Tone.WARNING,
-                            icon=Icons.DOWNLOAD,
-                            dense=True,
-                        )
-                    ]
-                    if behind
-                    else []
-                ),
+                badges=_project_badges(project, state),
                 # ``choose`` 是同步的：它只改选中项，真正的探测由上面的加载 effect 接续，
                 # 一处入口只抓一次。交给 ``run_task`` 会因为不是协程而直接报 TypeError。
                 on_click=lambda _, target=project: vm.choose(target),
             )
         )
-    return widgets.picker_pane(title="选择项目", count=len(state.projects), rows=rows)
+    return widgets.picker_pane(
+        title="选择项目",
+        count=len(state.projects),
+        rows=rows,
+        action=_probe_button(state, vm, page),
+    )
+
+
+def _project_badges(project: Project, state: PullState) -> list[ui.Control]:
+    """左栏一行的探测结果角标：探测中 → 加载环；完成后 → 差异标签或绿色的勾。"""
+    probe = state.probes.get(project.id)
+    if probe is not None:
+        if probe.probing:
+            return [widgets.probe_spinner()]
+        return [_probe_badge(probe)]
+    # 尚未探测：沿用台账缓存的「远程领先」读数
+    behind = state.behind_of(project)
+    if behind:
+        return [
+            widgets.pill(
+                f"远程 +{behind}",
+                tone=Tone.WARNING,
+                icon=Icons.DOWNLOAD,
+                dense=True,
+            )
+        ]
+    return []
+
+
+def _probe_badge(probe: PullProbe) -> ui.Control:
+    """一个项目的探测结论 → 一枚角标（纯映射，可从视图模型结论独立推导）。"""
+    if probe.issue:
+        return widgets.probe_failed(probe.issue)
+    if not probe.has_remote:
+        return widgets.pill(
+            "无远程",
+            tone=Tone.NEUTRAL,
+            icon=Icons.CLOUD_OFF,
+            dense=True,
+            tooltip="这个仓库还没有配置远程仓库，无法对照",
+        )
+    if not probe.remote_exists:
+        return widgets.pill(
+            "远程无分支",
+            tone=Tone.NEUTRAL,
+            dense=True,
+            tooltip="远程没有与本地同名的分支，没有可拉取的内容",
+        )
+    if probe.behind:
+        detail = f"远程领先 {probe.behind} 条"
+        if probe.ahead:
+            detail += f"，本地领先 {probe.ahead} 条（已分叉）"
+        return widgets.pill(
+            f"远程 +{probe.behind}",
+            tone=Tone.WARNING,
+            icon=Icons.DOWNLOAD,
+            dense=True,
+            tooltip=detail,
+        )
+    if probe.ahead:
+        return widgets.pill(
+            f"本地 +{probe.ahead}",
+            tone=Tone.INFO,
+            icon=Icons.UPLOAD,
+            dense=True,
+            tooltip="本地领先远程，无需拉取",
+        )
+    return widgets.probe_ok("与远程一致，无差异")
+
+
+def _probe_button(state: PullState, vm: PullViewModel, page: ui.Page) -> ui.Control:
+    """左栏顶部的「一键探测」：探测中显示进度并禁用，结束后恢复可点。"""
+    done, total = state.probe_progress
+    return widgets.probe_all_button(
+        probing=state.probing_all,
+        done=done,
+        total=total,
+        enabled=state.can_probe_all,
+        tooltip=(
+            "正在逐个抓取并对照远程，完成一个更新一行"
+            if state.probing_all
+            else "抓取并对照全部项目的远程分支，逐项更新左侧结果"
+        ),
+        on_click=lambda _: page.run_task(vm.probe_all),
+    )
 
 
 # --------------------------------------------------------------------------- 右栏
