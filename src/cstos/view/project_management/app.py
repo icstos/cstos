@@ -338,7 +338,12 @@ def _status_bar(state: AppState, vm: AppViewModel) -> Container:
             tight=True,
             controls=[
                 # 进度条只在真正加载时出现，占满整条宽度，不挤压其他信息
-                ProgressBar(visible=state.loading, height=2, border_radius=0),
+                # （cs-ui 的 ProgressBar 是包装函数，不支持 visible，改为按需挂载）
+                *(
+                    [ProgressBar(bar_height=2, border_radius=0)]
+                    if state.loading
+                    else []
+                ),
                 Divider(height=1, thickness=1, color=T.BORDER_COLOR),
                 ui.StatusBar(
                     summary=left,
