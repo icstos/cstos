@@ -1,7 +1,8 @@
 """拉取页签：先看清远程有没有比本地更新的提交，再把选中的远程拉进本地分支。
 
 右栏自上而下四段，顺序就是操作的顺序：仓库摘要（重新探测当前项目）→ 远程清单（增删改）→
-提交对照（本地 ⟷ 远程，逐行对齐）→ 拉取按钮。四段都用页面已有的构件拼，不新造
+提交对照（本地 ⟷ 远程，逐行对齐）→ 拉取按钮。远程清单把 ``git remote -v`` 的每一行
+完整画出来：每个远程一块，FETCH 与 PUSH 分行标注、地址不截断。四段都用页面已有的构件拼，不新造
 视觉语言；左栏顶部是「一键探测」—— 对全部项目并发抓取对照，每完成一个就更新那一行
 （有更新显示「远程 +N」，无差异显示绿色的勾）；拉取只有底部一条入口。
 
@@ -41,7 +42,6 @@ from cstos.view.project_management.ui_exports import (
     FontWeight,
     Icon,
     Icons,
-    ListView,
     Padding,
     Row,
     ScrollMode,
@@ -59,9 +59,6 @@ from cstos.viewmodel.project_management.pull_vm import (
 
 #: 与提交页左栏同宽：两栏页签来回切时左栏不该跳一下。
 _PANE_WIDTH = 300
-#: 远程行高：单行里放名字、地址与两个动作按钮，多出来的行数交给卡片内滚动。
-_REMOTE_ROW_HEIGHT = 40
-_MAX_REMOTE_ROWS = 3
 #: 提交行高固定：左右两栏靠它逐行对齐，"对应着看"才成立。
 _COMMIT_ROW_HEIGHT = 40
 #: 只给差异提交上色：共有提交再标一遍，整张表会花掉。
@@ -93,8 +90,12 @@ def PullView(*, vm: PullViewModel, active: bool) -> ui.Control:
     ui.use_dialog(
         remote_form_dialog(
             draft=state.draft,
+            existing_names=tuple(remote.name for remote in state.remotes),
             on_name=vm.change_remote_name,
+            on_mode=vm.change_remote_mode,
             on_url=vm.change_remote_url,
+            on_push=vm.change_remote_push_text,
+            on_platform=vm.toggle_remote_platform,
             on_cancel=vm.close_form,
             on_save=lambda: page.run_task(vm.save_remote),
         )
@@ -304,10 +305,14 @@ def _repo_panel(state: PullState, project: Project, vm: PullViewModel, page: ui.
 
 
 def _remotes_card(state: PullState, vm: PullViewModel) -> ui.Control:
-    """远程清单：名称 + 地址 + 增删改。选哪个远程在对照卡里做，这里只维护配置。"""
+    """远程清单：完整显示 ``git remote -v`` 的每一行，并按远程分组维护。
+
+    每个远程一块：头部是名字、状态角标与增删改入口；下面逐行列出它的全部
+    FETCH / PUSH 地址（不截断、不套内层滚动条，远程再多也交给外栏整体滚动）。
+    """
     remotes = state.remotes
     tracked = state.status.upstream.partition("/")[0]
-    rows = [_remote_row(remote, tracked=remote.name == tracked, vm=vm) for remote in remotes]
+    blocks = [_remote_block(remote, tracked=remote.name == tracked, vm=vm) for remote in remotes]
 
     return widgets.surface(
         padding=SPACE["3"],
@@ -322,20 +327,15 @@ def _remotes_card(state: PullState, vm: PullViewModel) -> ui.Control:
                         T.text("远程仓库", level=T.TextLevel.TITLE, weight=FontWeight.W_600),
                         widgets.pill(f"{len(remotes)} 个", dense=True),
                         Container(expand=True),
+                        widgets.muted("完整对应 git remote -v", size=11),
                         widgets.outlined(
                             "添加远程", icon=Icons.ADD, on_click=lambda _: vm.start_add()
                         ),
                     ],
                 ),
                 *(
-                    [
-                        ListView(
-                            height=_REMOTE_ROW_HEIGHT * min(len(rows), _MAX_REMOTE_ROWS),
-                            spacing=SPACE["1"],
-                            controls=rows,
-                        )
-                    ]
-                    if rows
+                    [Column(spacing=SPACE["2"], tight=True, controls=blocks)]
+                    if blocks
                     else [
                         widgets.hint_row(
                             Icons.CLOUD_OFF,
@@ -349,51 +349,63 @@ def _remotes_card(state: PullState, vm: PullViewModel) -> ui.Control:
     )
 
 
-def _remote_row(remote: Remote, *, tracked: bool, vm: PullViewModel) -> ui.Control:
-    """一条远程配置：名字、当前上游标记、地址、编辑与删除，压在一行里。
+def _remote_block(remote: Remote, *, tracked: bool, vm: PullViewModel) -> ui.Control:
+    """一个远程的完整配置：名字、状态角标、增删改，以及 ``git remote -v`` 的全部地址行。
 
-    ``tracked`` 是当前分支的上游所用的那个远程。地址按剩余宽度截断、完整值放悬停
-    提示里 —— 一行排得开，才谈得上"一眼看清配了几条远程"。
+    ``tracked`` 是当前分支的上游所用的那个远程；推送地址单独配置与否，直接看下面
+    的 PUSH 行即可，头部不再重复标注。
     """
-    return Container(
-        height=_REMOTE_ROW_HEIGHT,
-        padding=Padding.symmetric(horizontal=SPACE["2"]),
-        border_radius=T.RADIUS_SM,
-        # 推送地址与抓取地址不同时（镜像 / fork）把两者都摆出来，否则只给抓取地址
-        tooltip=(
-            f"{remote.name}\n抓取：{remote.url}\n推送：{remote.push_url}"
-            if remote.pushes_elsewhere
-            else f"{remote.name}\n{remote.url}"
-        ),
-        content=Row(
-            spacing=T.FIELD_GAP,
-            vertical_alignment=CrossAxisAlignment.CENTER,
+    endpoints: list[ui.Control] = [
+        *(widgets.remote_endpoint(url, pushing=False) for url in remote.all_fetch_urls),
+        *(widgets.remote_endpoint(url, pushing=True) for url in remote.all_push_urls),
+    ]
+    return widgets.flat_panel(
+        Column(
+            spacing=SPACE["2"],
+            tight=True,
             controls=[
-                Icon(
-                    Icons.CLOUD_OUTLINED,
-                    size=T.ICON_SM,
-                    color=T.tone_style(Tone.PRIMARY if tracked else Tone.NEUTRAL).accent,
+                Row(
+                    spacing=T.INLINE_GAP,
+                    vertical_alignment=CrossAxisAlignment.CENTER,
+                    controls=[
+                        Icon(
+                            Icons.CLOUD_OUTLINED,
+                            size=T.ICON_SM,
+                            color=T.tone_style(Tone.PRIMARY if tracked else Tone.NEUTRAL).accent,
+                        ),
+                        T.text(
+                            remote.name,
+                            level=T.TextLevel.BODY,
+                            weight=FontWeight.W_600,
+                            max_lines=1,
+                            overflow=TextOverflow.ELLIPSIS,
+                        ),
+                        *(
+                            [widgets.pill("当前上游", tone=Tone.INFO, dense=True)]
+                            if tracked
+                            else []
+                        ),
+                        Container(expand=True),
+                        widgets.icon_action(
+                            Icons.EDIT_OUTLINED, "编辑远程", lambda _: vm.start_edit(remote)
+                        ),
+                        widgets.icon_action(
+                            Icons.DELETE_OUTLINE,
+                            "删除远程",
+                            lambda _: vm.ask_delete(remote),
+                            tone=Tone.DANGER,
+                        ),
+                    ],
                 ),
-                T.text(
-                    remote.name,
-                    level=T.TextLevel.BODY,
-                    weight=FontWeight.W_600,
-                    max_lines=1,
-                    overflow=TextOverflow.ELLIPSIS,
-                ),
-                *([widgets.pill("当前上游", tone=Tone.INFO, dense=True)] if tracked else []),
-                widgets.muted(remote.url, size=11, expand=True),
-                widgets.icon_action(
-                    Icons.EDIT_OUTLINED, "编辑远程", lambda _: vm.start_edit(remote)
-                ),
-                widgets.icon_action(
-                    Icons.DELETE_OUTLINE,
-                    "删除远程",
-                    lambda _: vm.ask_delete(remote),
-                    tone=Tone.DANGER,
+                Column(
+                    spacing=SPACE["1"],
+                    tight=True,
+                    controls=endpoints
+                    or [widgets.muted("这个远程没有可显示的地址", size=11)],
                 ),
             ],
         ),
+        padding=SPACE["3"],
     )
 
 

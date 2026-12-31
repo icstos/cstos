@@ -65,6 +65,7 @@ __all__ = [
     "icon_action",
     "inline_error",
     "metric",
+    "multi_choice_chip",
     "muted",
     "outlined",
     "page_header",
@@ -78,6 +79,7 @@ __all__ = [
     "probe_failed",
     "probe_ok",
     "probe_spinner",
+    "remote_endpoint",
     "repo_summary",
     "skeleton_block",
     "skeleton_card",
@@ -263,6 +265,45 @@ def choice_chip(
             level=T.TextLevel.LABEL,
             color=fg,
             weight=ui.FontWeight.W_500,
+        ),
+    )
+
+
+def multi_choice_chip(
+    label: str, *, selected: bool, on_click: Callable[[Any], Any] | None
+) -> Container:
+    """可点的多选胶囊：各项独立开合，选中用主色实底 + 反白字与勾选框图标。
+
+    与 :func:`choice_chip`（单选筛选）区分：这里允许零个、一个或多个同时选中，
+    图标固定为方框，避免被误读成单选项。
+    """
+    fg = Colors.ON_PRIMARY if selected else T.MUTED_TEXT
+    return Container(
+        on_click=on_click,
+        border_radius=T.RADIUS_PILL,
+        padding=Padding.symmetric(horizontal=SPACE["3"], vertical=SPACE["1"]),
+        bgcolor=Colors.PRIMARY if selected else ui.overlay(0.04),
+        border=Border.all(1, Colors.PRIMARY if selected else T.BORDER_COLOR),
+        ink=True,
+        ink_color=ui.Colors.with_opacity(0.08, Colors.PRIMARY),
+        animate=T.animate(duration=T.DURATION_FAST),
+        content=Row(
+            spacing=SPACE["1"],
+            tight=True,
+            vertical_alignment=CrossAxisAlignment.CENTER,
+            controls=[
+                Icon(
+                    Icons.CHECK_BOX if selected else Icons.CHECK_BOX_OUTLINE_BLANK,
+                    size=14,
+                    color=fg,
+                ),
+                T.text(
+                    label,
+                    level=T.TextLevel.LABEL,
+                    color=fg,
+                    weight=ui.FontWeight.W_500,
+                ),
+            ],
         ),
     )
 
@@ -749,6 +790,55 @@ def metric(
         icon=icon,
         hint=hint or "",
         col=col or {"xs": 6, "sm": 4, "md": 4, "lg": 2},
+    )
+
+
+# --------------------------------------------------------------------------- 远程地址
+#: 远程地址两种角色的角标：抓取用 WARNING、推送用 INFO —— 与全应用「远程=WARNING、
+#: 本地=INFO」的方向色一致（差异提交、领先/落后角标都用这套），一眼能和提交对照对上。
+_ENDPOINT_ROLE: dict[bool, tuple[str, Tone]] = {
+    False: ("FETCH", Tone.WARNING),
+    True: ("PUSH", Tone.INFO),
+}
+
+
+def remote_endpoint(url: str, *, pushing: bool) -> Row:
+    """一行远程地址：``FETCH`` / ``PUSH`` 角色角标 + 等宽、可选中的完整地址。
+
+    ``git remote -v`` 里一个远程会有多行（抓取一批、推送一批，推送可能有多条）。
+    每行按原样渲染、不截断：地址再长也整行换行显示，才谈得上"完整显示"。
+    """
+    label, tone = _ENDPOINT_ROLE[pushing]
+    style = T.tone_style(tone)
+    return Row(
+        spacing=SPACE["2"],
+        vertical_alignment=CrossAxisAlignment.CENTER,
+        controls=[
+            Container(
+                width=52,
+                height=20,
+                border_radius=T.RADIUS_XS,
+                bgcolor=style.container,
+                border=Border.all(1, ui.Colors.with_opacity(0.16, style.accent)),
+                alignment=Alignment.CENTER,
+                content=T.text(
+                    label,
+                    level=T.TextLevel.CAPTION,
+                    weight=FontWeight.W_700,
+                    color=style.accent,
+                ),
+            ),
+            Text(
+                url or "—",
+                size=12,
+                expand=True,
+                selectable=bool(url),
+                font_family=T.MONO_FONTS[0],
+                font_family_fallback=T.MONO_FONTS,
+                color=Colors.ON_SURFACE,
+                style=ui.TextStyle(height=1.45),
+            ),
+        ],
     )
 
 

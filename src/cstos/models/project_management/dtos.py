@@ -197,16 +197,56 @@ class Report:
 # --------------------------------------------------------------------------- 操作结果
 @dataclass(frozen=True, slots=True)
 class Remote:
-    """一条远程仓库配置。``push_url`` 只在推送地址与抓取地址不同的时候才有值。"""
+    """一条远程仓库配置，完整对应 ``git remote -v`` 里属于它的那些行。
+
+    ``url`` 是抓取地址（fetch 的第一条）；``push_urls`` 是显式配置的推送地址
+    （``remote.<名称>.pushurl``，可能多条，保持 ``git remote -v`` 的输出顺序）；
+    ``fetch_urls`` 只在 ``git remote -v`` 里出现多条 fetch 行时才记录完整列表。
+
+    两个列表为空都各有一个约定俗成的默认值：``fetch_urls`` 为空表示只有
+    ``url`` 一条；``push_urls`` 为空表示没有单独配置推送地址，推送沿用抓取地址。
+    因此仅用 ``Remote(name=..., url=...)`` 构造出来的就是最常见的常规远程。
+    """
 
     name: str
     url: str = ""
-    push_url: str = ""
+    #: 显式配置的推送地址（仅push）；空表示推送沿用抓取地址
+    push_urls: tuple[str, ...] = ()
+    #: ``git remote -v`` 里的全部 fetch 行；空表示只有 ``url`` 这一条
+    fetch_urls: tuple[str, ...] = ()
+
+    @property
+    def all_fetch_urls(self) -> tuple[str, ...]:
+        """``git remote -v`` 里属于该远程的全部 FETCH 地址（按输出顺序）。"""
+        if self.fetch_urls:
+            return self.fetch_urls
+        return (self.url,) if self.url else ()
+
+    @property
+    def all_push_urls(self) -> tuple[str, ...]:
+        """``git remote -v`` 里属于该远程的全部 PUSH 地址（按输出顺序）。
+
+        没有显式推送地址时 git 用抓取地址推送，这里同样回退到抓取地址，界面
+        展示的每一行都能在 ``git remote -v`` 的输出里找到对应。
+        """
+        if self.push_urls:
+            return self.push_urls
+        return (self.url,) if self.url else ()
+
+    @property
+    def push_url(self) -> str:
+        """第一条显式推送地址；没有单独配置时为空串（旧接口语义）。"""
+        return self.push_urls[0] if self.push_urls else ""
+
+    @property
+    def has_custom_push(self) -> bool:
+        """是否显式配置了推送地址（``remote.<名称>.pushurl``）。"""
+        return bool(self.push_urls)
 
     @property
     def pushes_elsewhere(self) -> bool:
-        """推送地址与抓取地址不同（镜像或 fork 场景），界面需要把两个都摆出来。"""
-        return bool(self.push_url) and self.push_url != self.url
+        """推送目标与抓取地址不完全相同（镜像 / 多推送目标场景）。"""
+        return self.has_custom_push and self.push_urls != self.all_fetch_urls
 
 
 @dataclass(frozen=True, slots=True)

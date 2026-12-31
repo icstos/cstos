@@ -44,6 +44,7 @@ from cstos.viewmodel.project_management.pull_vm import (
     PullState,
     PullViewModel,
     RemoteDraft,
+    RemoteMode,
 )
 from cstos.viewmodel.project_management.reports_vm import (
     ReportsState,
@@ -72,6 +73,7 @@ __all__ = [
     "PullState",
     "PullViewModel",
     "RemoteDraft",
+    "RemoteMode",
     "ReportsState",
     "ReportsViewModel",
     "SettingsState",

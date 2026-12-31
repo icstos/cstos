@@ -658,12 +658,37 @@ def test_project_management_all_tabs_render_with_project(container, tmp_path) ->
         assert rendered is not None
 
 
+def test_pull_remote_card_renders_every_remote_v_line(container) -> None:
+    """远程仓库卡片能构出完整的 FETCH / PUSH 地址行（多条推送地址一条不丢）。"""
+    from cstos.models.project_management.dtos import GitStatus, Remote
+    from cstos.view.project_management.pull import _remotes_card
+    from cstos.viewmodel.project_management.pull_vm import PullState, PullViewModel
+
+    remotes = (
+        Remote(
+            name="origin",
+            url="https://fetch.example.com/a.git",
+            push_urls=(
+                "https://push1.example.com/a.git",
+                "https://push2.example.com/a.git",
+            ),
+        ),
+        Remote(name="backup", url="git@example.com:b.git"),
+    )
+    vm = PullViewModel(None)  # type: ignore[arg-type]
+    state = PullState(remotes=remotes, status=GitStatus(upstream="origin/main", branch="main"))
+    renderer = _Renderer()
+    with renderer.with_context():
+        card = _remotes_card(state, vm)
+    assert card is not None
+
+
 def test_project_management_dialogs_construct(container) -> None:
     """项目、远程与存档失败对话框在离线渲染上下文中可构造。"""
     from datetime import datetime
 
     from cstos.models.project_management.dtos import Project, Remote
-    from cstos.models.project_management.enums import Permission
+    from cstos.models.project_management.enums import Permission, RemoteMode
     from cstos.view.project_management import dialogs
     from cstos.viewmodel.project_management.build_vm import ArchiveFailure
     from cstos.viewmodel.project_management.projects_vm import ProjectDraft
@@ -679,7 +704,7 @@ def test_project_management_dialogs_construct(container) -> None:
     project = Project(
         id=1, name="demo", local_path=r"D://demo", created_at=now, updated_at=now
     )
-    remote = Remote(name="origin", url="https://example.com/a.git")
+    remote = Remote(name="origin", url="https://github.com/icstos/cs-skills.git")
 
     renderer = _Renderer()
     with renderer.with_context():
@@ -701,8 +726,40 @@ def test_project_management_dialogs_construct(container) -> None:
         ) is not None
         assert dialogs.remote_form_dialog(
             draft=RemoteDraft(),
+            existing_names=("origin",),
             on_name=lambda value: None,
+            on_mode=lambda value: None,
             on_url=lambda value: None,
+            on_push=lambda value: None,
+            on_platform=lambda value: None,
+            on_cancel=lambda event: None,
+            on_save=lambda: None,
+        ) is not None
+        assert dialogs.remote_form_dialog(
+            draft=RemoteDraft(
+                mode=RemoteMode.PUSH_ONLY,
+                name="origin",
+                platforms=("gitee.com", "github.com"),
+                current=remote,
+            ),
+            existing_names=("origin",),
+            on_name=lambda value: None,
+            on_mode=lambda value: None,
+            on_url=lambda value: None,
+            on_push=lambda value: None,
+            on_platform=lambda value: None,
+            on_cancel=lambda event: None,
+            on_save=lambda: None,
+        ) is not None
+        # 还没有任何远程时的「仅push」新增：给出引导而不是空下拉框
+        assert dialogs.remote_form_dialog(
+            draft=RemoteDraft(mode=RemoteMode.PUSH_ONLY),
+            existing_names=(),
+            on_name=lambda value: None,
+            on_mode=lambda value: None,
+            on_url=lambda value: None,
+            on_push=lambda value: None,
+            on_platform=lambda value: None,
             on_cancel=lambda event: None,
             on_save=lambda: None,
         ) is not None

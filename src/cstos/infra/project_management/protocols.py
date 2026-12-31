@@ -84,10 +84,27 @@ class GitPort(Protocol):
 
     async def compare(self, repo_path: str, *, branch: str, remote: str) -> RemoteComparison: ...
 
-    async def remote_add(self, repo_path: str, *, name: str, url: str) -> None: ...
+    async def remote_add(
+        self,
+        repo_path: str,
+        *,
+        name: str,
+        url: str,
+        push_urls: tuple[str, ...] = (),
+    ) -> None: ...
+
+    async def remote_add_push_url(self, repo_path: str, *, name: str, url: str) -> None:
+        """给远程追加一个仅用于推送的地址（``git remote set-url --add --push``）。"""
+        ...
 
     async def remote_update(
-        self, repo_path: str, *, original: str, name: str, url: str
+        self,
+        repo_path: str,
+        *,
+        original: str,
+        name: str,
+        url: str,
+        push_urls: tuple[str, ...] | None = None,
     ) -> None: ...
 
     async def remote_remove(self, repo_path: str, *, name: str) -> None: ...

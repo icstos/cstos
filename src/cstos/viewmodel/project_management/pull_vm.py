@@ -22,7 +22,13 @@ from cstos.models.project_management.dtos import (
     Remote,
     RemoteComparison,
 )
-from cstos.models.project_management.enums import Tone
+from cstos.models.project_management.enums import RemoteMode, Tone
+from cstos.models.project_management.remote_urls import (
+    PUSH_PLATFORMS,
+    RepoIdentity,
+    parse_repo_identity,
+    platform_push_url,
+)
 from cstos.models.project_management.settings import GitSettings
 from cstos.service.project_management.pull_service import (
     PullService,
@@ -39,6 +45,7 @@ __all__ = [
     "PullState",
     "PullViewModel",
     "RemoteDraft",
+    "RemoteMode",
     "probe_summary",
     "pull_probe_of",
 ]
@@ -135,12 +142,33 @@ class PullResult:
 
 @dataclass(frozen=True, slots=True)
 class RemoteDraft:
-    """新增 / 编辑远程的表单草稿。校验是纯函数，输入过程中就能给出结论。"""
+    """新增 / 编辑远程的表单草稿。校验、命令预览都是纯函数，输入过程中就能看到结论。
+
+    两种配置方式在「添加远程」里对应两条固定路径（与 :class:`~cstos.infra.project_management.git_cli.GitCli`
+    的实现一一对应）：
+
+    * ``REGULAR``（常规）：一个地址同时用于抓取与推送 → ``git remote add <名称> <地址>``；
+    * ``PUSH_ONLY``（仅push）：给**已有远程**追加只用于推送的地址。远程名从已有远程下拉选，
+      推送地址由勾选的平台（gitee.com / gitcode.com / github.com）与所选远程拉取地址里的
+      帐号、仓库信息自动拼出：``git@<平台>:<帐号>/<仓库>``，再逐条执行
+      ``git remote set-url --add --push <名称> <推送地址>``，不改动原有抓取配置。
+
+    编辑已有远程时两种方式都可切换：常规只维护抓取地址（清掉显式推送地址）；仅push
+    同时维护抓取地址与一组推送地址（每行一条，整体替换）。
+    """
 
     #: 编辑时的原名字；空串表示新增
     original: str = ""
     name: str = ""
+    mode: RemoteMode = RemoteMode.REGULAR
+    #: 常规：抓取与推送共用地址；仅push（编辑时）：抓取地址
     url: str = ""
+    #: 仅push 的推送地址原文（仅编辑时使用，每行一条）
+    push_text: str = ""
+    #: 仅push 新增时勾选的平台（按 :data:`PUSH_PLATFORMS` 顺序存放）
+    platforms: tuple[str, ...] = ()
+    #: 编辑时的原配置；新增时是下拉选中的已有远程（供取拉取地址、校验与命令预览）
+    current: Remote | None = None
     error: str | None = None
     saving: bool = False
 
@@ -149,19 +177,159 @@ class RemoteDraft:
         return bool(self.original)
 
     @property
+    def appends_push(self) -> bool:
+        """新增时选「仅push」：给已有远程追加推送地址，不新建远程。"""
+        return not self.is_edit and self.mode is RemoteMode.PUSH_ONLY
+
+    @property
+    def needs_fetch_url(self) -> bool:
+        """本次表单是否需要填写（或修改）抓取地址。
+
+        仅push 的新增只选平台，不显示抓取地址；编辑时两种方式都涉及抓取地址。
+        """
+        return self.is_edit or self.mode is RemoteMode.REGULAR
+
+    @property
+    def identity(self) -> RepoIdentity | None:
+        """仅push 新增：从所选远程的拉取地址里解析出的帐号与仓库信息。"""
+        if self.current is None:
+            return None
+        return parse_repo_identity(self.current.url)
+
+    @property
+    def push_urls(self) -> tuple[str, ...]:
+        """本次保存会追加 / 写入的推送地址。
+
+        * 新增「仅push」：按勾选平台与拉取地址里的帐号、仓库自动生成
+          ``git@<平台>:<帐号>/<仓库>``（顺序跟 :data:`PUSH_PLATFORMS` 一致）；
+        * 编辑「仅push」：按行拆出的手填推送地址（去首尾空白与空行，保持输入顺序）。
+        """
+        if self.appends_push:
+            identity = self.identity
+            if identity is None:
+                return ()
+            return tuple(
+                platform_push_url(platform, identity)
+                for platform in PUSH_PLATFORMS
+                if platform in self.platforms
+            )
+        return tuple(line.strip() for line in self.push_text.splitlines() if line.strip())
+
+    @property
     def name_issue(self) -> str | None:
-        return remote_name_issue(self.name)
+        if not self.is_edit and self.mode is RemoteMode.PUSH_ONLY:
+            if not self.name.strip():
+                return "请先选择一个已有远程（没有的话先用「常规」创建一个）"
+            if self.current is None:
+                return f"不存在名为「{self.name.strip()}」的远程，无法追加推送地址"
+            return None
+        issue = remote_name_issue(self.name)
+        if issue is not None:
+            return issue
+        if not self.is_edit and self.mode is RemoteMode.REGULAR and self.current is not None:
+            return (
+                f"已存在名为「{self.name.strip()}」的远程；要给它追加推送地址请选「仅push」，"
+                "或直接编辑它"
+            )
+        return None
 
     @property
     def url_issue(self) -> str | None:
+        if not self.needs_fetch_url:
+            return None
         return remote_url_issue(self.url)
 
     @property
+    def platforms_issue(self) -> str | None:
+        """新增「仅push」时平台选择的问题；其他情况恒为 ``None``。"""
+        if not self.appends_push:
+            return None
+        if self.current is not None and self.identity is None:
+            return "无法从该远程的拉取地址解析出帐号与仓库信息，不能按平台生成推送地址"
+        if not self.platforms:
+            return "请至少勾选一个推送平台"
+        unknown = next(
+            (platform for platform in self.platforms if platform not in PUSH_PLATFORMS), ""
+        )
+        if unknown:
+            return f"不支持的平台：{unknown}"
+        return None
+
+    @property
+    def push_urls_issue(self) -> str | None:
+        if self.mode is not RemoteMode.PUSH_ONLY:
+            return None
+        if self.appends_push:
+            return self.platforms_issue
+        urls = self.push_urls
+        if not urls:
+            return "请至少填写一个推送地址（每行一个）"
+        seen: set[str] = set()
+        for index, url in enumerate(urls, start=1):
+            issue = remote_url_issue(url)
+            if issue is not None:
+                return f"第 {index} 条推送地址：{issue}" if len(urls) > 1 else issue
+            if url in seen:
+                return f"推送地址重复：{url}"
+            seen.add(url)
+        return None
+
+    @property
     def can_save(self) -> bool:
-        return not self.name_issue and not self.url_issue and not self.saving
+        return (
+            not self.name_issue
+            and not self.url_issue
+            and not self.push_urls_issue
+            and not self.saving
+        )
+
+    @property
+    def command_preview(self) -> tuple[str, ...]:
+        """这次保存会执行的 git 命令（与 GitCli 的步骤一一对应，供对话框预览）。
+
+        还没有填完的字段用 ``<占位>`` 标出；编辑时没有任何改动则返回空元组。
+        """
+        name = self.name.strip() or "<远程名称>"
+        if self.appends_push:
+            urls = self.push_urls or ("<推送地址>",)
+            return tuple(
+                f"git remote set-url --add --push {name} {url}" for url in urls
+            )
+        if self.is_edit and self.current is not None:
+            return self._edit_commands(name, self.current)
+        fetch = self.url.strip() or "<远程地址>"
+        return (f"git remote add {name} {fetch}",)
+
+    def _edit_commands(self, name: str, current: Remote) -> tuple[str, ...]:
+        """编辑模式下的命令预览：只列出与 ``current`` 相比真正会改动的步骤。"""
+        commands: list[str] = []
+        if name != self.original:
+            commands.append(f"git remote rename {self.original} {name}")
+        fetch = self.url.strip()
+        if fetch and fetch != current.url:
+            commands.append(f"git remote set-url {name} {fetch}")
+        desired = (
+            (self.push_urls or ("<推送地址>",))
+            if self.mode is RemoteMode.PUSH_ONLY
+            else ()
+        )
+        if desired != current.push_urls:
+            if current.push_urls:
+                commands.append(f"git config --unset-all remote.{name}.pushurl")
+            commands.extend(
+                f"git remote set-url --add --push {name} {url}" for url in desired
+            )
+        return tuple(commands)
 
     def with_fields(self, **changes: object) -> RemoteDraft:
         return replace(self, **changes)
+
+
+def _saved_notice(draft: RemoteDraft) -> str:
+    """保存成功后的浮层提示：说清是新增、更新还是给已有远程追加了推送地址。"""
+    if draft.appends_push:
+        return f"已为远程 {draft.name.strip()} 追加 {len(draft.push_urls)} 个推送地址"
+    return "远程已更新" if draft.is_edit else "远程已添加"
 
 
 @dataclass(frozen=True, slots=True)
@@ -466,11 +634,38 @@ class PullViewModel(ViewModel[PullState]):
             await self._on_changed()
 
     # ------------------------------------------------------------------ 远程表单
-    def start_add(self) -> None:
-        self.update(draft=RemoteDraft())
+    def _remote_by_name(self, name: str) -> Remote | None:
+        """在当前项目已加载的远程里按名字查一条；查不到返回 ``None``。"""
+        target = name.strip()
+        return next((remote for remote in self.state.remotes if remote.name == target), None)
+
+    def _default_push_target(self) -> Remote | None:
+        """「仅push」新增默认选中哪个已有远程：``origin`` 优先，否则第一个。"""
+        remotes = self.state.remotes
+        preferred = next((remote for remote in remotes if remote.name == "origin"), None)
+        return preferred or (remotes[0] if remotes else None)
+
+    def start_add(self, mode: RemoteMode = RemoteMode.REGULAR) -> None:
+        """打开新增表单：常规从空白开始；仅push 默认选中一个已有远程作为追加目标。"""
+        draft = RemoteDraft(mode=mode)
+        if mode is RemoteMode.PUSH_ONLY:
+            target = self._default_push_target()
+            if target is not None:
+                draft = draft.with_fields(name=target.name, current=target)
+        self.update(draft=draft)
 
     def start_edit(self, remote: Remote) -> None:
-        self.update(draft=RemoteDraft(original=remote.name, name=remote.name, url=remote.url))
+        """以现有配置为草稿：显式配过推送地址的远程进入「仅push」，否则是常规。"""
+        self.update(
+            draft=RemoteDraft(
+                original=remote.name,
+                name=remote.name,
+                mode=RemoteMode.PUSH_ONLY if remote.has_custom_push else RemoteMode.REGULAR,
+                url=remote.url,
+                push_text="\n".join(remote.push_urls),
+                current=remote,
+            )
+        )
 
     def close_form(self) -> None:
         self.update(draft=None)
@@ -482,10 +677,54 @@ class PullViewModel(ViewModel[PullState]):
         self.update(draft=draft.with_fields(**changes))
 
     def change_remote_name(self, name: str) -> None:
-        self._patch_draft(name=name, error=None)
+        """改远程名：新增时顺带查这个名字是不是已有远程（下拉选择与冲突校验共用）。"""
+        draft = self.state.draft
+        if draft is None:
+            return
+        current = draft.current if draft.is_edit else self._remote_by_name(name)
+        self.update(draft=draft.with_fields(name=name, current=current, error=None))
+
+    def change_remote_mode(self, mode: RemoteMode) -> None:
+        """切换常规 / 仅push。
+
+        新增时两种模式的「名字」语义不同：仅push 只能从已有远程里选，切过去若当前名字
+        不是已有远程就自动选中默认目标；切回常规时把下拉选中的已有远程名清空，让用户
+        重新填一个不冲突的新名字。编辑时只换配置方式，字段值原样保留。
+        """
+        draft = self.state.draft
+        if draft is None or draft.mode is mode:
+            return
+        if draft.is_edit:
+            self._patch_draft(mode=mode, error=None)
+            return
+        name, current = draft.name, draft.current
+        if mode is RemoteMode.PUSH_ONLY:
+            if current is None:
+                target = self._default_push_target()
+                name = target.name if target is not None else ""
+                current = target
+        elif current is not None and name.strip() == current.name:
+            name, current = "", None
+        self.update(draft=draft.with_fields(mode=mode, name=name, current=current, error=None))
 
     def change_remote_url(self, url: str) -> None:
         self._patch_draft(url=url, error=None)
+
+    def change_remote_push_text(self, text: str) -> None:
+        self._patch_draft(push_text=text, error=None)
+
+    def toggle_remote_platform(self, platform: str) -> None:
+        """新增「仅push」：勾选 / 取消一个推送平台，选中项按平台固定顺序归一。"""
+        draft = self.state.draft
+        if draft is None or platform not in PUSH_PLATFORMS:
+            return
+        selected = set(draft.platforms)
+        if platform in selected:
+            selected.discard(platform)
+        else:
+            selected.add(platform)
+        ordered = tuple(item for item in PUSH_PLATFORMS if item in selected)
+        self._patch_draft(platforms=ordered, error=None)
 
     async def save_remote(self) -> None:
         draft = self.state.draft
@@ -495,19 +734,32 @@ class PullViewModel(ViewModel[PullState]):
 
         self._patch_draft(saving=True, error=None)
         try:
-            if draft.is_edit:
+            if draft.appends_push:
+                await self._service.add_push_urls(
+                    project.id, name=draft.name.strip(), push_urls=draft.push_urls
+                )
+            elif draft.is_edit:
                 await self._service.update_remote(
-                    project.id, original=draft.original, name=draft.name, url=draft.url
+                    project.id,
+                    original=draft.original,
+                    name=draft.name,
+                    url=draft.url,
+                    push_urls=draft.push_urls if draft.mode is RemoteMode.PUSH_ONLY else (),
                 )
             else:
-                await self._service.add_remote(project.id, name=draft.name, url=draft.url)
+                await self._service.add_remote(
+                    project.id,
+                    name=draft.name,
+                    url=draft.url,
+                    push_urls=draft.push_urls if draft.mode is RemoteMode.PUSH_ONLY else (),
+                )
         except (ValueError, RuntimeError) as exc:
             logger.warning("保存远程失败（项目「%s」，%s）：%s", project.name, draft.name, exc)
             self._patch_draft(saving=False, error=str(exc))
             return
 
         self.update(draft=None)
-        self.announce("远程已更新" if draft.is_edit else "远程已添加")
+        self.announce(_saved_notice(draft))
         await self._reload()
 
     # ------------------------------------------------------------------ 删除远程

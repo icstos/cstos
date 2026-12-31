@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-__all__ = ["ChangeKind", "CommitSide", "Permission", "Tone"]
+__all__ = ["ChangeKind", "CommitSide", "Permission", "RemoteMode", "Tone"]
 
 
 class Permission(StrEnum):
@@ -102,6 +102,34 @@ class CommitSide(StrEnum):
                 return "仅远程"
             case _:
                 return "共有"
+
+
+class RemoteMode(StrEnum):
+    """远程仓库的配置方式（添加 / 编辑远程时的两种意图）。
+
+    * ``REGULAR``（常规）：一个地址同时用于抓取与推送，落地为 ``git remote add``；
+    * ``PUSH_ONLY``（仅push）：抓取与推送分开，推送地址只用于 push，落地为
+      ``git remote set-url --add --push <远程名> <推送地址>``（可重复多次）。
+    """
+
+    REGULAR = "regular"
+    PUSH_ONLY = "push_only"
+
+    @property
+    def label(self) -> str:
+        match self:
+            case RemoteMode.PUSH_ONLY:
+                return "仅push"
+            case _:
+                return "常规"
+
+    @classmethod
+    def parse(cls, value: str | None) -> RemoteMode:
+        """宽松解析：``value`` 与 ``label`` 都认，认不出来的一律按常规处理。"""
+        text = (value or "").strip()
+        if text in {cls.PUSH_ONLY.value, cls.PUSH_ONLY.label}:
+            return cls.PUSH_ONLY
+        return cls.REGULAR
 
 
 class Tone(StrEnum):

@@ -53,6 +53,7 @@ __all__ = [
     "Row",
     "SafeArea",
     "ScrollMode",
+    "SegmentedButton",
     "SelectBox",
     "Shimmer",
     "StyleType",
@@ -115,6 +116,7 @@ Row = ui.Row
 SPACE = ui.SPACE
 SafeArea = ui.SafeArea
 ScrollMode = ui.ScrollMode
+SegmentedButton = ui.SegmentedButton
 SelectBox = ui.SelectBox
 Shimmer = ui.Shimmer
 StyleType = ui.StyleType

@@ -12,7 +12,8 @@ from typing import Any
 import ui
 
 from cstos.models.project_management.dtos import Project, Remote
-from cstos.models.project_management.enums import Permission, Tone
+from cstos.models.project_management.enums import Permission, RemoteMode, Tone
+from cstos.models.project_management.remote_urls import PUSH_PLATFORMS
 from cstos.view.project_management import design as T
 from cstos.view.project_management import widgets
 from cstos.view.project_management.ui_exports import (
@@ -26,6 +27,7 @@ from cstos.view.project_management.ui_exports import (
     Icon,
     Icons,
     Row,
+    SegmentedButton,
     SelectBox,
     TextField,
 )
@@ -239,63 +241,340 @@ def delete_project_dialog(
 _REMOTE_URL_HINT = "支持 https://、git@host:group/repo.git、file:// 与本地路径"
 
 
+def _segmented_value(event: object) -> str:
+    """取分段控件本次选中项的文字：优先事件载荷，拿不到再退回控件自身的 ``selected``。"""
+    data = widgets.event_value(event)
+    if isinstance(data, (list, tuple, set, frozenset)):
+        return str(next(iter(data), ""))
+    if isinstance(data, str) and data.strip():
+        # 极少数通道会把列表序列化成 ``["仅push"]`` 这样的文本，顺手剥掉外壳
+        return data.strip().strip("[]\"'")
+    selected = getattr(getattr(event, "control", None), "selected", None) or ()
+    return str(next(iter(selected), ""))
+
+
+def _mode_hint(draft: RemoteDraft, *, has_remote: bool) -> str:
+    """配置方式下的一句话：说清当前方式下会怎么改 git 配置。"""
+    if draft.mode is RemoteMode.REGULAR:
+        if draft.is_edit:
+            return "抓取（fetch）与推送（push）共用同一个地址；切到「仅push」可单独配置推送地址"
+        return "抓取（fetch）与推送（push）共用同一个地址：一条 git remote add 就配好"
+    if draft.is_edit:
+        return "抓取仍用上面的地址；推送只发往下面的推送地址，保存后替换原有的推送地址"
+    if not has_remote:
+        return "还没有可追加的远程：先用「常规」创建一个远程，再回来追加仅push 地址"
+    if draft.name.strip():
+        return (
+            f"给已有远程「{draft.name.strip()}」按所选平台追加只用于推送的地址"
+            "（git remote set-url --add --push），原有配置保持不变"
+        )
+    return "选择一个已有远程，再勾选平台给它追加只用于推送的地址"
+
+
+def _remote_name_field(
+    draft: RemoteDraft,
+    on_name: Callable[[str], None],
+    on_save: Callable[[], None],
+    can_save: bool,
+) -> FormRow:
+    """常规新增 / 编辑时的远程名称输入框。"""
+    return FormRow(
+        label="远程名称",
+        required=True,
+        control=TextField(
+            key="remote-name",
+            value=draft.name,
+            autofocus=True,
+            dense=True,
+            hint_text="例如：origin",
+            on_change=lambda e: on_name(str(widgets.event_value(e) or "")),
+            on_submit=lambda _: on_save() if can_save else None,
+        ),
+    )
+
+
+def _push_target_fields(
+    draft: RemoteDraft,
+    existing_names: tuple[str, ...],
+    on_name: Callable[[str], None],
+) -> list[ui.Control]:
+    """新增「仅push」的远程名称：只能从已有远程里下拉选择，一个都没有时给出引导。"""
+    if not existing_names:
+        return [
+            FormRow(
+                label="远程名称",
+                control=widgets.hint_row(
+                    Icons.CLOUD_OFF,
+                    "还没有已配置的远程，请先切回「常规」创建一个",
+                    tone=Tone.WARNING,
+                ),
+            )
+        ]
+    controls: list[ui.Control] = [
+        FormRow(
+            label="远程名称",
+            required=True,
+            control=SelectBox(
+                value=draft.name or None,
+                options=[ui.SelectOption(key=name, text=name) for name in existing_names],
+                editable=False,
+                width=None,
+                on_change=lambda e: on_name(str(widgets.event_value(e) or "")),
+            ).ui(),
+            hint=widgets.hint_row(
+                Icons.INFO_OUTLINE,
+                "只能给已有远程追加推送地址；要新建远程请选「常规」",
+                tone=Tone.NEUTRAL,
+            ),
+        )
+    ]
+    issue = draft.name_issue if draft.name.strip() else None
+    if issue:
+        controls.append(widgets.inline_error(issue))
+    return controls
+
+
+def _fetch_url_field(
+    draft: RemoteDraft,
+    on_url: Callable[[str], None],
+    on_save: Callable[[], None],
+    can_save: bool,
+) -> FormRow:
+    """抓取地址输入框：常规叫「远程地址」，仅push（编辑时）叫「抓取地址」。"""
+    return FormRow(
+        label="远程地址" if draft.mode is RemoteMode.REGULAR else "抓取地址",
+        required=True,
+        control=TextField(
+            key="remote-url",
+            value=draft.url,
+            dense=True,
+            prefix_icon=Icons.LINK,
+            hint_text="https://github.com/owner/repo.git",
+            on_change=lambda e: on_url(str(widgets.event_value(e) or "")),
+            on_submit=lambda _: on_save() if can_save else None,
+        ),
+        hint=widgets.hint_row(Icons.INFO_OUTLINE, _REMOTE_URL_HINT, tone=Tone.NEUTRAL),
+    )
+
+
+def _platform_hint(draft: RemoteDraft) -> ui.Control:
+    """平台多选下的说明：展示从拉取地址识别出的帐号 / 仓库，认不出来就给出原因。"""
+    if not draft.name.strip() or draft.current is None:
+        return widgets.hint_row(
+            Icons.INFO_OUTLINE,
+            "先从上方选择要给哪个已有远程追加推送地址",
+            tone=Tone.NEUTRAL,
+        )
+    identity = draft.identity
+    if identity is None:
+        return widgets.hint_row(
+            Icons.WARNING_AMBER_ROUNDED,
+            "该远程的拉取地址不是标准的 帐号/仓库 形式，无法按平台生成推送地址",
+            tone=Tone.WARNING,
+        )
+    return widgets.hint_row(
+        Icons.INFO_OUTLINE,
+        f"从拉取地址识别到帐号 {identity.account}、仓库 {identity.repo}；"
+        "至少勾选一个平台，地址将按 git@<平台>:<帐号>/<仓库> 自动生成",
+        tone=Tone.NEUTRAL,
+    )
+
+
+def _platform_picker_field(draft: RemoteDraft, on_platform: Callable[[str], None]) -> FormRow:
+    """新增「仅push」的推送平台多选：gitee.com / gitcode.com / github.com 独立开合。"""
+    chips = [
+        widgets.multi_choice_chip(
+            platform,
+            selected=platform in draft.platforms,
+            on_click=lambda _, target=platform: on_platform(target),
+        )
+        for platform in PUSH_PLATFORMS
+    ]
+    return FormRow(
+        label="推送平台",
+        required=True,
+        label_align=CrossAxisAlignment.START,
+        control=Row(
+            spacing=SPACE["2"],
+            run_spacing=SPACE["1"],
+            wrap=True,
+            vertical_alignment=CrossAxisAlignment.CENTER,
+            controls=chips,
+        ),
+        hint=_platform_hint(draft),
+    )
+
+
+def _generated_push_urls_field(draft: RemoteDraft) -> FormRow:
+    """把按平台生成出来的推送地址实时列出来（只读、等宽、可选中复制）。"""
+    urls = draft.push_urls
+    if urls:
+        content: ui.Control = Column(
+            spacing=SPACE["1"],
+            tight=True,
+            controls=[widgets.remote_endpoint(url, pushing=True) for url in urls],
+        )
+    else:
+        content = widgets.hint_row(
+            Icons.INFO_OUTLINE,
+            "勾选平台后自动生成推送地址"
+            if draft.identity is not None
+            else "暂无可生成的推送地址",
+            tone=Tone.NEUTRAL,
+        )
+    return FormRow(
+        label="推送地址",
+        label_align=CrossAxisAlignment.START,
+        control=content,
+    )
+
+
+def _push_urls_field(draft: RemoteDraft, on_push: Callable[[str], None]) -> FormRow:
+    """编辑「仅push」远程时的推送地址组：每行一条，保存时整体替换。"""
+    return FormRow(
+        label="推送地址",
+        required=True,
+        label_align=CrossAxisAlignment.START,
+        control=TextField(
+            key="remote-push-urls",
+            value=draft.push_text,
+            dense=True,
+            multiline=True,
+            min_lines=1,
+            max_lines=4,
+            hint_text="每行一个，例如 git@github.com:owner/repo.git",
+            on_change=lambda e: on_push(str(widgets.event_value(e) or "")),
+        ),
+        hint=widgets.hint_row(
+            Icons.INFO_OUTLINE,
+            "每行一个推送地址；保存后按这份列表整体替换原有的推送地址配置",
+            tone=Tone.NEUTRAL,
+        ),
+    )
+
+
 def remote_form_dialog(
     *,
     draft: RemoteDraft,
+    existing_names: tuple[str, ...] = (),
     on_name: Callable[[str], None],
+    on_mode: Callable[[RemoteMode], None],
     on_url: Callable[[str], None],
+    on_push: Callable[[str], None],
+    on_platform: Callable[[str], None],
     on_cancel: Callable[..., Any],
     on_save: Callable[[], None],
 ) -> ui.AlertDialog:
-    """新增 / 编辑远程。校验规则来自服务层的纯函数，输入过程中就能看到结论。"""
+    """新增 / 编辑远程：先选「常规」或「仅push」，再按方式给出对应字段。
+
+    * 常规：远程名称 + 远程地址（抓取与推送共用）；
+    * 仅push（新增）：远程名称从已有远程里下拉选择 + 推送平台多选
+      （gitee.com / gitcode.com / github.com），推送地址由所选远程拉取地址里的
+      帐号、仓库信息按 ``git@<平台>:<帐号>/<仓库>`` 自动生成，不显示抓取地址字段；
+    * 编辑时两种方式都可切换，仅push 额外维护一组推送地址（每行一条）。
+
+    校验规则来自视图模型的纯函数，输入过程中就能看到结论；命令预览与后端
+    实际执行的步骤同源，用户保存前就知道这条配置会在 git 里留下什么。
+    """
     can_save = draft.can_save
+    editing = draft.is_edit
+    push_only = draft.mode is RemoteMode.PUSH_ONLY
     # 空的输入框先别报错：用户还没开始填，标红只会像是"一打开就错了"
     name_issue = draft.name_issue if draft.name.strip() else None
     url_issue = draft.url_issue if draft.url.strip() else None
+    push_issue = draft.push_urls_issue if draft.push_text.strip() else None
+    platform_issue: str | None = None
+    if not editing and push_only:
+        if draft.current is not None and draft.identity is None:
+            platform_issue = draft.push_urls_issue
+        elif draft.platforms:
+            platform_issue = draft.platforms_issue
+
+    # 「先选择常规还是仅push」：配置方式永远是最上面第一项
+    fields: list[ui.Control] = [
+        FormRow(
+            label="配置方式",
+            control=SegmentedButton(
+                key="remote-mode",
+                options=[RemoteMode.REGULAR.label, RemoteMode.PUSH_ONLY.label],
+                selected={draft.mode.label},
+                allow_empty_selection=False,
+                disabled=draft.saving,
+                on_change=lambda e: on_mode(RemoteMode.parse(_segmented_value(e))),
+            ),
+            hint=widgets.hint_row(
+                Icons.INFO_OUTLINE,
+                _mode_hint(draft, has_remote=bool(existing_names)),
+                tone=Tone.NEUTRAL,
+            ),
+        )
+    ]
+
+    if not editing and push_only:
+        # 仅push 新增：名称下拉选已有远程，平台多选，地址自动生成，没有任何抓取地址字段
+        fields.extend(_push_target_fields(draft, existing_names, on_name))
+        fields.append(_platform_picker_field(draft, on_platform))
+        if platform_issue:
+            fields.append(widgets.inline_error(platform_issue))
+        fields.append(_generated_push_urls_field(draft))
+    else:
+        fields.append(_remote_name_field(draft, on_name, on_save, can_save))
+        if name_issue:
+            fields.append(widgets.inline_error(name_issue))
+        fields.append(_fetch_url_field(draft, on_url, on_save, can_save))
+        if url_issue:
+            fields.append(widgets.inline_error(url_issue))
+        if push_only:  # 仅编辑时可达：新增的仅push 走上面的分支
+            fields.append(_push_urls_field(draft, on_push))
+            if push_issue:
+                fields.append(widgets.inline_error(push_issue))
+
+    commands = draft.command_preview
+    fields.append(
+        Column(
+            spacing=SPACE["1"],
+            tight=True,
+            controls=[
+                T.text(
+                    "将执行的 Git 命令",
+                    level=T.TextLevel.CAPTION,
+                    color=T.MUTED_TEXT,
+                    weight=FontWeight.W_600,
+                ),
+                *(
+                    [widgets.command_steps(commands)]
+                    if commands
+                    else [
+                        widgets.flat_panel(
+                            widgets.hint_row(
+                                Icons.CHECK_CIRCLE_OUTLINE,
+                                "配置没有改动，保存不会修改任何远程设置",
+                                tone=Tone.NEUTRAL,
+                            )
+                        )
+                    ]
+                ),
+            ],
+        )
+    )
+    if draft.error:
+        fields.append(widgets.inline_error(draft.error))
 
     return ui.AlertDialog(
         modal=True,
+        scrollable=True,
         title=_dialog_title(
-            Icons.EDIT_OUTLINED if draft.is_edit else Icons.ADD_LINK,
-            "编辑远程" if draft.is_edit else "添加远程",
-            "远程名是 git 里引用它的名字，改名会连同上游跟踪一起改",
+            Icons.EDIT_OUTLINED if editing else Icons.ADD_LINK,
+            "编辑远程" if editing else "添加远程",
+            "改名会连同上游跟踪一起改；配置方式决定地址怎么用"
+            if editing
+            else "先选配置方式：常规新建远程，仅push 给已有远程追加推送地址",
         ),
         content=Column(
             width=T.DIALOG_WIDTH,
             tight=True,
             spacing=T.FIELD_GAP,
-            controls=[
-                FormRow(
-                    label="远程名称",
-                    required=True,
-                    control=TextField(
-                        key="remote-name",
-                        value=draft.name,
-                        autofocus=True,
-                        dense=True,
-                        hint_text="例如：origin",
-                        on_change=lambda e: on_name(widgets.event_value(e) or ""),
-                        on_submit=lambda _: on_save() if can_save else None,
-                    ),
-                ),
-                *([widgets.inline_error(name_issue)] if name_issue else []),
-                FormRow(
-                    label="远程地址",
-                    required=True,
-                    control=TextField(
-                        key="remote-url",
-                        value=draft.url,
-                        dense=True,
-                        prefix_icon=Icons.LINK,
-                        hint_text="https://github.com/owner/repo.git",
-                        on_change=lambda e: on_url(widgets.event_value(e) or ""),
-                        on_submit=lambda _: on_save() if can_save else None,
-                    ),
-                    hint=widgets.hint_row(Icons.INFO_OUTLINE, _REMOTE_URL_HINT),
-                ),
-                *([widgets.inline_error(url_issue)] if url_issue else []),
-                *([widgets.inline_error(draft.error)] if draft.error else []),
-            ],
+            controls=fields,
         ),
         actions=[
             widgets.text_btn("取消", on_click=on_cancel, disabled=draft.saving),
@@ -310,7 +589,10 @@ def remote_form_dialog(
 
 
 def remote_delete_dialog(*, remote: Remote, on_confirm: Callable[..., Any], on_cancel: Callable[..., Any]) -> ui.AlertDialog:
-    """删除远程：说清"删的是什么、不删什么"，避免用户以为会删掉代码。"""
+    """删除远程：完整列出这个远程的抓取 / 推送地址，说清"删的是什么、不删什么"。"""
+    endpoints: list[ui.Control] = [
+        widgets.remote_endpoint(url, pushing=False) for url in remote.all_fetch_urls
+    ] + [widgets.remote_endpoint(url, pushing=True) for url in remote.all_push_urls]
     return widgets.confirm_dialog(
         title_text="删除远程",
         message=f"确定要删除远程「{remote.name}」吗？",
@@ -322,7 +604,7 @@ def remote_delete_dialog(*, remote: Remote, on_confirm: Callable[..., Any], on_c
                 spacing=SPACE["1"],
                 tight=True,
                 controls=[
-                    widgets.muted(remote.url, size=11, max_lines=2),
+                    *endpoints,
                     widgets.muted(
                         "只删掉 .git/config 里的这条远程配置：本地提交、工作区文件与"
                         "远程仓库本身都不受影响。",

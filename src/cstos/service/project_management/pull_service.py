@@ -33,7 +33,6 @@ __all__ = ["PullService", "remote_name_issue", "remote_url_issue"]
 #: git 接受的远程名：不以符号开头的字母数字，可带 ``._-``（不允许空白，否则命令拼不出来）
 _NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
-
 def remote_name_issue(name: str) -> str | None:
     """远程名是否可用。返回给用户看的原因，可用时返回 ``None``。"""
     text = name.strip()
@@ -58,6 +57,20 @@ def _check(name: str, url: str) -> None:
     issue = remote_name_issue(name) or remote_url_issue(url)
     if issue is not None:
         raise ValueError(issue)
+
+
+def _clean_push_urls(push_urls: tuple[str, ...]) -> tuple[str, ...]:
+    """整理并校验「仅push」的推送地址列表：去空白行、逐条过同一套地址规则、挡重复。"""
+    cleaned = tuple(url.strip() for url in push_urls if url.strip())
+    seen: set[str] = set()
+    for url in cleaned:
+        issue = remote_url_issue(url)
+        if issue is not None:
+            raise ValueError(f"推送地址不合法：{issue}")
+        if url in seen:
+            raise ValueError(f"推送地址重复：{url}")
+        seen.add(url)
+    return cleaned
 
 
 def _tracked_remote(upstream: str) -> str:
@@ -146,27 +159,92 @@ class PullService:
         return outcome
 
     # ------------------------------------------------------------------ 远程维护
-    async def add_remote(self, project_id: int, *, name: str, url: str) -> None:
+    async def add_remote(
+        self,
+        project_id: int,
+        *,
+        name: str,
+        url: str,
+        push_urls: tuple[str, ...] = (),
+    ) -> None:
+        """新建远程。``push_urls`` 非空表示「仅push」：抓取用 ``url``，推送只发往这些地址。"""
         _check(name, url)
+        pushes = _clean_push_urls(push_urls)
         project = await self._require(project_id)
-        await self._git.remote_add(project.local_path, name=name.strip(), url=url.strip())
-        logger.info("项目「%s」新增远程：%s → %s", project.name, name.strip(), url.strip())
+        await self._git.remote_add(
+            project.local_path,
+            name=name.strip(),
+            url=url.strip(),
+            push_urls=pushes,
+        )
+        if pushes:
+            logger.info(
+                "项目「%s」新增远程：%s → %s（仅push %s）",
+                project.name,
+                name.strip(),
+                url.strip(),
+                "、".join(pushes),
+            )
+        else:
+            logger.info("项目「%s」新增远程：%s → %s", project.name, name.strip(), url.strip())
 
-    async def update_remote(self, project_id: int, *, original: str, name: str, url: str) -> None:
+    async def add_push_urls(
+        self,
+        project_id: int,
+        *,
+        name: str,
+        push_urls: tuple[str, ...],
+    ) -> None:
+        """给已有远程追加仅用于推送的地址（``git remote set-url --add --push``）。
+
+        用于「仅push」且名字命中已有远程的场景：抓取地址与原有推送地址原样保留，
+        只往推送列表末尾追加。推送地址一旦存在，git 的推送就只发往这些地址。
+        """
+        issue = remote_name_issue(name)
+        if issue is not None:
+            raise ValueError(issue)
+        pushes = _clean_push_urls(push_urls)
+        if not pushes:
+            raise ValueError("请至少填写一个推送地址")
+        project = await self._require(project_id)
+        for push_url in pushes:
+            await self._git.remote_add_push_url(
+                project.local_path, name=name.strip(), url=push_url
+            )
+        logger.info(
+            "项目「%s」为远程 %s 追加仅push 地址：%s",
+            project.name,
+            name.strip(),
+            "、".join(pushes),
+        )
+
+    async def update_remote(
+        self,
+        project_id: int,
+        *,
+        original: str,
+        name: str,
+        url: str,
+        push_urls: tuple[str, ...] | None = None,
+    ) -> None:
+        """更新远程。``push_urls=None`` 不动推送配置；空元组清空；非空则整组替换。"""
         _check(name, url)
+        pushes = None if push_urls is None else _clean_push_urls(push_urls)
         project = await self._require(project_id)
         await self._git.remote_update(
             project.local_path,
             original=original.strip(),
             name=name.strip(),
             url=url.strip(),
+            push_urls=pushes,
         )
         logger.info(
-            "项目「%s」更新远程：%s → %s（%s）",
+            "项目「%s」更新远程：%s → %s（%s%s）",
             project.name,
             original.strip(),
             name.strip(),
             url.strip(),
+            f"，仅push {len(pushes)} 个" if pushes else "",
         )
 
     async def remove_remote(self, project_id: int, *, name: str) -> None:

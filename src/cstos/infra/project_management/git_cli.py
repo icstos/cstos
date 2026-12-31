@@ -273,16 +273,95 @@ class GitCli:
         )
 
     # ------------------------------------------------------------------ 远程维护
-    async def remote_add(self, repo_path: str, *, name: str, url: str) -> None:
-        await self.require(repo_path, "remote", "add", name, url)
-        logger.info("新增远程 %s → %s（%s）", name, url, repo_path)
+    async def remote_add(
+        self,
+        repo_path: str,
+        *,
+        name: str,
+        url: str,
+        push_urls: tuple[str, ...] = (),
+    ) -> None:
+        """新建远程：先 ``git remote add``，配了仅push 地址再逐条追加。
 
-    async def remote_update(self, repo_path: str, *, original: str, name: str, url: str) -> None:
-        """改名 + 改址。改名走 ``git remote rename`` —— 它会连上游跟踪配置一起改。"""
+        git 的远程必须先有抓取地址才能存在，所以「仅push」的新远程也要先建基座，
+        再用 ``git remote set-url --add --push`` 把推送地址挂上去。挂上之后推送
+        只发往这些推送地址，不再推往抓取地址（git 的既定语义）。
+        """
+        await self.require(repo_path, "remote", "add", name, url)
+        for push_url in push_urls:
+            await self.remote_add_push_url(repo_path, name=name, url=push_url)
+        if push_urls:
+            logger.info(
+                "新增远程 %s → %s（仅push：%s，%s）",
+                name,
+                url,
+                "、".join(push_urls),
+                repo_path,
+            )
+        else:
+            logger.info("新增远程 %s → %s（%s）", name, url, repo_path)
+
+    async def remote_add_push_url(self, repo_path: str, *, name: str, url: str) -> None:
+        """给远程追加一个仅用于推送的地址：``git remote set-url --add --push``。"""
+        await self.require(repo_path, "remote", "set-url", "--add", "--push", name, url)
+        logger.info("远程 %s 追加仅push 地址 %s（%s）", name, url, repo_path)
+
+    async def remote_update(
+        self,
+        repo_path: str,
+        *,
+        original: str,
+        name: str,
+        url: str,
+        push_urls: tuple[str, ...] | None = None,
+    ) -> None:
+        """改名 + 改抓取地址 + 按需同步显式推送地址。
+
+        ``push_urls=None`` 表示不动推送配置（兼容旧调用）；空元组表示清掉全部
+        ``remote.<名称>.pushurl``，回到"推送沿用抓取地址"的常规配置；非空元组
+        表示把推送地址同步成这一组（顺序与内容完全一致）。
+        """
         if name != original:
             await self.require(repo_path, "remote", "rename", original, name)
         await self.require(repo_path, "remote", "set-url", name, url)
+        if push_urls is not None:
+            await self._sync_push_urls(repo_path, name=name, desired=tuple(push_urls))
         logger.info("更新远程 %s → %s（原名 %s，%s）", name, url, original, repo_path)
+
+    async def _sync_push_urls(
+        self,
+        repo_path: str,
+        *,
+        name: str,
+        desired: tuple[str, ...],
+    ) -> None:
+        """把 ``remote.<name>.pushurl`` 同步成 ``desired``，与现状一致时一条命令都不发。
+
+        不用 ``set-url --delete --push``：它把地址当正则来匹配，URL 里的 ``.`` / ``+``
+        会被当成元字符；直接按配置键整组清掉再逐条 ``--add --push`` 更确定。
+        """
+        current = await self._configured_push_urls(repo_path, name)
+        if current == desired:
+            return
+        if current:
+            await self.require(
+                repo_path, "config", "--local", "--unset-all", f"remote.{name}.pushurl"
+            )
+        for push_url in desired:
+            await self.remote_add_push_url(repo_path, name=name, url=push_url)
+
+    async def _configured_push_urls(self, repo_path: str, name: str) -> tuple[str, ...]:
+        """读取 ``remote.<name>.pushurl`` 的全部值；没配置时返回空元组。
+
+        ``git config --get-all`` 在键不存在时以非零码退出，这是正常状态而不是错误，
+        所以只看 ``ok`` 不抛 :class:`GitError`。
+        """
+        result = await self.run(
+            repo_path, "config", "--local", "--get-all", f"remote.{name}.pushurl"
+        )
+        if not result.ok:
+            return ()
+        return tuple(line.strip() for line in result.stdout.splitlines() if line.strip())
 
     async def remote_remove(self, repo_path: str, *, name: str) -> None:
         await self.require(repo_path, "remote", "remove", name)
@@ -450,32 +529,40 @@ def _network_env() -> dict[str, str]:
 
 
 def _parse_remote_v(output: str) -> list[Remote]:
-    """解析 ``git remote -v``。同一远程的 fetch / push 两行合并成一条。
+    """解析 ``git remote -v``，把每个远程的每一行都收进 :class:`Remote`。
 
     地址里可能有空格（本地路径），所以不能按空白切分：先去掉行尾的
     ``(fetch)`` / ``(push)``，剩下的从第一个空白处分名字与地址。
+
+    与旧实现的区别：同一远程可以有多条 push 行（``git remote set-url --add --push``
+    配出来的推送列表），也可以有多条 fetch 行，必须按输出顺序全部保留、不能后者
+    覆盖前者。fetch 与 push 只有一条且完全同址时存成默认形态（``push_urls`` 留空、
+    推送沿用抓取地址），与手工构造的 ``Remote(name, url)`` 语义一致。
     """
     order: list[str] = []
-    urls: dict[str, dict[str, str]] = {}
+    entries: dict[str, list[tuple[str, str]]] = {}
     for line in output.splitlines():
         match = _REMOTE_LINE.match(line.strip())
         if match is None:
             continue
         name = match.group("name")
-        if name not in urls:
-            urls[name] = {}
+        if name not in entries:
+            entries[name] = []
             order.append(name)
-        urls[name][match.group("kind")] = match.group("url")
+        entries[name].append((match.group("kind"), match.group("url")))
 
     remotes: list[Remote] = []
     for name in order:
-        fetch_url = urls[name].get("fetch", "")
-        push_url = urls[name].get("push", "")
+        fetches = tuple(url for kind, url in entries[name] if kind == "fetch")
+        pushes = tuple(url for kind, url in entries[name] if kind == "push")
+        primary = fetches[0] if fetches else ""
+        uses_default_push = pushes == (primary,) if primary else not pushes
         remotes.append(
             Remote(
                 name=name,
-                url=fetch_url,
-                push_url="" if push_url == fetch_url else push_url,
+                url=primary,
+                fetch_urls=fetches if fetches != (primary,) else (),
+                push_urls=() if uses_default_push else pushes,
             )
         )
     return remotes
