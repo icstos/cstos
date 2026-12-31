@@ -728,6 +728,7 @@ def test_button_factories_accept_sync_and_async_zero_arg_callbacks(container) ->
 
     from cstos.view.design import Palette
     from cstos.view.widgets.buttons import primary_button, secondary_button, text_button
+    from ui_render import materialize
 
     palette = Palette.of(container.theme.colors)
     seen: list[str] = []
@@ -739,8 +740,10 @@ def test_button_factories_accept_sync_and_async_zero_arg_callbacks(container) ->
         seen.append("async")
 
     for factory in (primary_button, secondary_button, text_button):
-        factory(palette, "按钮", sync_handler).on_click(None)
-        coroutine = factory(palette, "按钮", async_handler).on_click(None)
+        materialize(factory(palette, "按钮", sync_handler)).on_click(None)
+        coroutine = materialize(
+            factory(palette, "按钮", async_handler)
+        ).on_click(None)
         assert inspect.isawaitable(coroutine)
         asyncio.run(coroutine)
         assert seen[-2:] == ["sync", "async"]

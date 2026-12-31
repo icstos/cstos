@@ -68,10 +68,13 @@ TEXT_PRIMARY: str = ui.Colors.ON_SURFACE
 TEXT_SECONDARY: str = ui.Colors.ON_SURFACE_VARIANT
 TEXT_MUTED: str = ui.overlay(0.55)
 #: M3 角色没有 success，完成态走 cs-ui 的语义文字档（对比度已解算）。
-SUCCESS_TEXT: str = ui.semantic_text("success")
+#: 这些是导入期就定格的模块常量，必须显式指定 ``mode="light"``：应用主题
+#: 固定为浅色（见 bootstrap.configure_page），否则在无页面上下文导入时会落到
+#: 默认会话，系统深色下会取出深色档色值，和页面主题不一致。
+SUCCESS_TEXT: str = ui.semantic_text("success", mode="light")
 #: 完成态实底色：日历里的"做完的事"统一用它，
 #: 和列表的勾选、页头的百分比环是同一种绿。
-SUCCESS_FILL: str = ui.semantic("success")
+SUCCESS_FILL: str = ui.semantic("success", mode="light")
 
 #: 日历：日程条底色取所属象限色 7% —— 与四象限卡片的 5.5% 同一支色，略重一点，
 #: 因为它只有 40px 高、还要压住一行字。左侧 3px 的实色竖条负责"一眼分辨类型"。
@@ -82,21 +85,21 @@ CALENDAR_LINE: str = ui.Colors.with_opacity(0.6, ui.Colors.OUTLINE_VARIANT)
 
 #: 四象限：text 档给文字与图标、fill/on 档给实底（专注模式胶囊）。
 QUADRANT_COLOR: dict[str, str] = {
-    Quadrant.DO_NOW.value: ui.semantic_text("danger"),
+    Quadrant.DO_NOW.value: ui.semantic_text("danger", mode="light"),
     Quadrant.PLAN.value: ui.Colors.PRIMARY,
-    Quadrant.DELEGATE.value: ui.semantic_text("warning"),
+    Quadrant.DELEGATE.value: ui.semantic_text("warning", mode="light"),
     Quadrant.LATER.value: TEXT_SECONDARY,
 }
 QUADRANT_FILL: dict[str, str] = {
-    Quadrant.DO_NOW.value: ui.semantic("danger"),
+    Quadrant.DO_NOW.value: ui.semantic("danger", mode="light"),
     Quadrant.PLAN.value: ui.Colors.PRIMARY,
-    Quadrant.DELEGATE.value: ui.semantic("warning"),
+    Quadrant.DELEGATE.value: ui.semantic("warning", mode="light"),
     Quadrant.LATER.value: ui.Colors.OUTLINE,
 }
 QUADRANT_ON: dict[str, str] = {
-    Quadrant.DO_NOW.value: ui.on_semantic("danger"),
+    Quadrant.DO_NOW.value: ui.on_semantic("danger", mode="light"),
     Quadrant.PLAN.value: ui.Colors.ON_PRIMARY,
-    Quadrant.DELEGATE.value: ui.on_semantic("warning"),
+    Quadrant.DELEGATE.value: ui.on_semantic("warning", mode="light"),
     Quadrant.LATER.value: ui.Colors.SURFACE,
 }
 #: 四象限小图章里未选中格的描边色：比正文描边重一点，7px 的小方块才看得见。
@@ -150,9 +153,9 @@ PROJECT_ICON: str = ui.Icons.FOLDER_OUTLINED
 #: 截止日徽标：逾期是"要抓紧"，用 danger 文字档；今天 / 明天是提醒，用 warning；
 #: 其余日期只是信息，走次级文字。语气词由 ``view.formatting.format_due`` 给。
 DUE_COLOR: dict[str, str] = {
-    "overdue": ui.semantic_text("danger"),
-    "today": ui.semantic_text("warning"),
-    "soon": ui.semantic_text("warning"),
+    "overdue": ui.semantic_text("danger", mode="light"),
+    "today": ui.semantic_text("warning", mode="light"),
+    "soon": ui.semantic_text("warning", mode="light"),
     "plain": TEXT_SECONDARY,
 }
 DUE_ICON: dict[str, str] = {

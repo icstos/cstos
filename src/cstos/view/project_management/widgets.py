@@ -123,6 +123,9 @@ def muted(
 # --------------------------------------------------------------------------- 按钮
 # 四种意图对应 cs-ui 的款式与语义色。款式显式写出（不依赖 ``plain`` / 默认推断）；
 # 字体族、字号与状态色由 cs-ui ``Button`` 统一补齐，这里不再自带 ``TextStyle``。
+# cs-ui 1.2.2 起 ``Button`` / ``Tag`` / ``MetricCard`` 都是返回 themed 节点的
+# 工厂函数（``ft.Control``），不再是可直接当类型用的控件类 —— 返回标注统一为
+# ``ui.Control``，需要检查具体字段时先展开 themed 节点（见测试辅助）。
 
 def filled(
     text: str,
@@ -132,7 +135,7 @@ def filled(
     disabled: bool = False,
     visible: bool = True,
     tooltip: str | None = None,
-) -> Button:
+) -> ui.Control:
     """主操作：实色填充，一屏只该有一个。"""
     return Button(
         text,
@@ -154,7 +157,7 @@ def outlined(
     disabled: bool = False,
     visible: bool = True,
     tooltip: str | None = None,
-) -> Button:
+) -> ui.Control:
     """次操作：镂空（表面底 + 主色描边），与主操作同高。"""
     return Button(
         text,
@@ -174,7 +177,7 @@ def text_btn(
     icon: str | None = None,
     on_click: Callable[[Any], Any] | None = None,
     disabled: bool = False,
-) -> Button:
+) -> ui.Control:
     """文字按钮：最轻的一档，用于"取消"这类低优先级动作。"""
     return Button(
         text,
@@ -191,7 +194,7 @@ def danger(
     icon: str = Icons.DELETE_OUTLINE,
     on_click: Callable[[Any], Any] | None = None,
     disabled: bool = False,
-) -> Button:
+) -> ui.Control:
     """破坏性操作：错误色实心，形状与内边距跟主按钮一致。"""
     return Button(
         text,
@@ -379,7 +382,7 @@ def pill(
     icon: str | None = None,
     dense: bool = False,
     tooltip: str | None = None,
-) -> Tag:
+) -> ui.Control:
     """语义状态标签（cs-ui 的 Tag）：淡底 + 同色描边 + 可选图标 + 悬停提示。"""
     return Tag(
         label, role=T.role_of(tone), icon=icon, dense=dense, tooltip=tooltip
@@ -392,7 +395,7 @@ def flag_pill(
     *,
     bad_label: str | None = None,
     bad_tone: Tone = Tone.WARNING,
-) -> Tag:
+) -> ui.Control:
     """布尔状态角标。
 
     ``bad_label`` 给出否定说法：否则会出现"已配置远程"配一个警告图标的怪状态。
@@ -405,7 +408,7 @@ def flag_pill(
     )
 
 
-def permission_pill(permission: Permission) -> Tag:
+def permission_pill(permission: Permission) -> ui.Control:
     """可见性角标：公开用信息色 + 地球，私有用中性色 + 锁。"""
     public = permission is Permission.PUBLIC
     return pill(
@@ -467,7 +470,7 @@ def probe_all_button(
     enabled: bool,
     tooltip: str,
     on_click: Callable[[Any], Any],
-) -> Button:
+) -> ui.Control:
     """左栏顶部的「一键探测」按钮：探测中显示进度并禁用，避免重复触发。
 
     文案与禁用态完全由传入的读数决定（视图模型派生），这里不做业务判断。
@@ -497,7 +500,7 @@ def probe_ok(tooltip: str) -> ui.Control:
     )
 
 
-def probe_failed(reason: str) -> Tag:
+def probe_failed(reason: str) -> ui.Control:
     """探测失败：警告标签，悬停看完整原因。"""
     return pill(
         "探测失败",
@@ -737,7 +740,7 @@ def metric(
     icon: str | None = None,
     hint: str | None = None,
     col: Any = None,
-) -> MetricCard:
+) -> ui.Control:
     """指标卡（cs-ui 的 MetricCard）：图标承担语义色，数值用最高层级。"""
     return MetricCard(
         label=label,

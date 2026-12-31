@@ -26,6 +26,10 @@ def configure_page(page: ui.Page, container: AppContainer) -> None:
     字体不在此处配置：由 cs-ui 的主题链路统一管理。``ThemeProvider`` 下发
     主题时会调用 ``ui.apply_fonts``，按运行平台选择系统字体与中文回退字体。
 
+    cs-ui 1.2.2 起主题状态按**页面会话**（``UiSession``）隔离：这里必须把
+    ``page`` 显式传给 ``ui.theme_state(page)``，否则在页面上下文之外调用会
+    落到默认会话，页面自己新建的会话仍是出厂主色 / system 明暗。
+
     Args:
         page: 页面对象。
         container: 已装配好的应用容器。
@@ -42,7 +46,7 @@ def configure_page(page: ui.Page, container: AppContainer) -> None:
 
     # Material 主题：主色种子取自用户配置的强调色，整套色板由它推导；
     # 明暗固定为浅色——配色配置本身是一套浅色方案。
-    theme_state = ui.theme_state()
+    theme_state = ui.theme_state(page)
     theme_state.set_mode("light")
     theme_state.set_primary(colors.accent)
 

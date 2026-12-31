@@ -198,28 +198,29 @@ def role_of(tone: Tone) -> str:
 
 
 def tone_style(tone: Tone) -> ToneStyle:
-    """取语义色的三档表达。取色在**渲染时**发生，因此跟随当前明暗模式。"""
+    """取语义色的三档表达。
+
+    cs-ui 1.2.2 的语义色按 ``theme_mode`` 解值且按页面会话隔离；本应用明暗
+    固定为浅色（见 :func:`cstos.bootstrap.configure_page`），这里显式传入
+    ``mode="light"``，保证渲染期、事件回调、导入期与单测拿到的都是同一档色值。
+    """
     role = role_of(tone)
     return ToneStyle(
-        accent=accent_text(role),
-        container=accent_soft(role),
-        on_container=accent_text(role),
+        accent=accent_text(role, mode="light"),
+        container=accent_soft(role, mode="light"),
+        on_container=accent_text(role, mode="light"),
         icon=_ICON_OF.get(tone, Icons.CIRCLE_OUTLINED),
     )
 
 
 # --------------------------------------------------------------------------- 表面
 def card_color() -> ColorValue:
-    """卡片底色。
+    """卡片底色：浅色下取**最亮**的一档（白卡浮在灰底上）。
 
-    浅色下取**最亮**的一档（白卡浮在灰底上）；深色下取比页面**亮**一档的容器色
-    —— 深色里"更低"等于更黑，卡片会陷进背景，看不出层级。
+    本应用的主题固定为浅色（见 :func:`cstos.bootstrap.configure_page`），
+    因此直接返回浅色档，不依赖组件外可能缺失的页面会话上下文。
     """
-    return (
-        Colors.SURFACE_CONTAINER_LOW
-        if ui.current_mode() == "dark"
-        else Colors.SURFACE_CONTAINER_LOWEST
-    )
+    return Colors.SURFACE_CONTAINER_LOWEST
 
 
 #: 页面底色

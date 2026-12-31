@@ -9,16 +9,20 @@ cs-ui 1.2 的 ``Button`` 会自动补回字体族，所以项目管理视图的�
 from __future__ import annotations
 
 from ui.core import fonts
+from ui_render import materialize
 
 from cstos.view.project_management import widgets
 
 
 def _buttons():
-    return (
-        widgets.filled("添加项目"),
-        widgets.outlined("刷新状态"),
-        widgets.text_btn("取消"),
-        widgets.danger("移除"),
+    return tuple(
+        materialize(control)
+        for control in (
+            widgets.filled("添加项目"),
+            widgets.outlined("刷新状态"),
+            widgets.text_btn("取消"),
+            widgets.danger("移除"),
+        )
     )
 
 

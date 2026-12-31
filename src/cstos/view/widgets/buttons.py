@@ -34,7 +34,7 @@ def primary_button(
     height: int = 38,
     danger: bool = False,
     disabled: bool = False,
-) -> ui.Button:
+) -> ui.Control:
     """实心主按钮。
 
     Args:
@@ -48,7 +48,8 @@ def primary_button(
         disabled: 是否禁用；禁用时以边框色打底、次要文字着色，不响应点击。
 
     Returns:
-        配置好的按钮。
+        配置好的按钮。cs-ui 1.2.2 起 ``ui.Button`` 返回随主题重绘的
+        ``ft.Control``（themed 节点），不再是具体的 ``ft.Button`` 类型。
     """
     background = palette.danger if danger else palette.accent
     foreground = readable_on(background)
@@ -88,7 +89,7 @@ def secondary_button(
     icon: ui.IconData | None = None,
     height: int = 36,
     disabled: bool = False,
-) -> ui.Button:
+) -> ui.Control:
     """描边次按钮：用于「选择文件 / 选择目录」这类辅助动作。
 
     Args:

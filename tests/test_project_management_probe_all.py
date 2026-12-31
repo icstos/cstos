@@ -17,6 +17,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 from ui import ft
+from ui_render import materialize
 
 from cstos.models.project_management.dtos import (
     Change,
@@ -590,13 +591,15 @@ def test_commit_load_preview_records_probe_and_sync_prunes() -> None:
 # --------------------------------------------------------------------------- 视图构件
 def test_probe_all_button_shows_progress_and_disables_while_running() -> None:
     calls: list[str] = []
-    idle = widgets.probe_all_button(
-        probing=False,
-        done=0,
-        total=0,
-        enabled=True,
-        tooltip="探测全部",
-        on_click=lambda _event: calls.append("idle"),
+    idle = materialize(
+        widgets.probe_all_button(
+            probing=False,
+            done=0,
+            total=0,
+            enabled=True,
+            tooltip="探测全部",
+            on_click=lambda _event: calls.append("idle"),
+        )
     )
     assert idle.content == "一键探测"
     assert idle.disabled is False
@@ -604,13 +607,15 @@ def test_probe_all_button_shows_progress_and_disables_while_running() -> None:
     idle.on_click(None)
     assert calls == ["idle"]
 
-    running = widgets.probe_all_button(
-        probing=True,
-        done=2,
-        total=8,
-        enabled=False,
-        tooltip="正在探测",
-        on_click=lambda _event: calls.append("running"),
+    running = materialize(
+        widgets.probe_all_button(
+            probing=True,
+            done=2,
+            total=8,
+            enabled=False,
+            tooltip="正在探测",
+            on_click=lambda _event: calls.append("running"),
+        )
     )
     assert running.content == "探测中 2/8"
     assert running.disabled is True
@@ -625,15 +630,16 @@ def test_probe_ok_is_a_green_check_with_tooltip() -> None:
 
 
 def test_probe_failed_is_a_warning_tag_carrying_the_reason() -> None:
-    control = widgets.probe_failed("无法连接远程 origin：timeout")
-    assert isinstance(control, ft.Container)  # ui.Tag 继承 Container
+    # cs-ui 1.2.2 起 ui.Tag 返回随主题重绘的 themed 节点；展开后是 Container。
+    control = materialize(widgets.probe_failed("无法连接远程 origin：timeout"))
+    assert isinstance(control, ft.Container)
     assert control.tooltip == "无法连接远程 origin：timeout"
 
 
 def _texts(control: object) -> list[str]:
     """收集控件树中的文字（Tag 的文字放在深层 Row→Text 里）。"""
     found: list[str] = []
-    stack = [control]
+    stack = [materialize(control)]
     while stack:
         node = stack.pop()
         if node is None or isinstance(node, (str, int, float, bool)):
@@ -666,7 +672,7 @@ def test_pull_probe_badges_map_every_outcome() -> None:
     missing = pull_badge(PullProbe(remote_exists=False))
     assert "远程无分支" in _texts(missing)
 
-    failed = pull_badge(PullProbe(issue="抓取失败"))
+    failed = materialize(pull_badge(PullProbe(issue="抓取失败")))
     assert "探测失败" in _texts(failed)
     assert failed.tooltip == "抓取失败"
 
@@ -675,11 +681,11 @@ def test_commit_probe_badges_map_every_outcome() -> None:
     clean = commit_badge(CommitProbe())
     assert isinstance(clean, ft.Icon) and clean.icon == ft.Icons.CHECK_CIRCLE
 
-    dirty = commit_badge(CommitProbe(changed=3))
+    dirty = materialize(commit_badge(CommitProbe(changed=3)))
     assert "3" in _texts(dirty)
     assert dirty.tooltip == "3 个待提交文件"
 
-    failed = commit_badge(CommitProbe(issue="权限不足"))
+    failed = materialize(commit_badge(CommitProbe(issue="权限不足")))
     assert "探测失败" in _texts(failed)
     assert failed.tooltip == "权限不足"
 

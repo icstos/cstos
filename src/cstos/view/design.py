@@ -281,6 +281,11 @@ class Palette:
         标题栏与侧栏可能是浅色也可能是深色（两者都由配置决定），
         因此栏上的文字 / 图标 / 悬停覆盖层按底色亮度自动换档，
         换配色时不会出现「浅底压浅字」。
+
+        cs-ui 1.2.2 的语义色按 ``theme_mode`` 解值（页面会话隔离）。本应用的
+        主题固定为浅色（见 :func:`cstos.bootstrap.configure_page`），这里显式
+        指定 ``mode="light"``，避免在无页面上下文（导入期 / 单测）时回落到
+        默认会话而取出深色档色值。
         """
         bar_is_light = is_light(colors.title_bar)
         return cls(
@@ -302,10 +307,10 @@ class Palette:
             bar_icon=colors.text_sec if bar_is_light else colors.window_btn_icon,
             bubble=colors.chat_self_bg,
             bubble_border=colors.chat_self_border,
-            danger=ui.semantic_text("danger"),
-            unread=ui.semantic("danger"),
-            on_unread=ui.on_semantic("danger"),
-            success=ui.semantic_text("success"),
+            danger=ui.semantic_text("danger", mode="light"),
+            unread=ui.semantic("danger", mode="light"),
+            on_unread=ui.on_semantic("danger", mode="light"),
+            success=ui.semantic_text("success", mode="light"),
             hover=ui.overlay(0.05),
         )
 
